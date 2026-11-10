@@ -12,6 +12,7 @@ const translations = {
         tab_comments: "Comentários por Tópico",
         tab_channel: "Analisar Canal",
         tab_batch_channels: "Canais em Lote",
+        tab_batch_comments: "Comentários em Lote",
         
         // Passo 1
         step1_title: "Passo 1: Amostragem de Vídeos",
@@ -66,10 +67,12 @@ const translations = {
         channel_metric_videos: "Vídeos Enviados",
         channel_metric_views: "Visualizações Totais",
         channel_videos_title: "Listagem de Vídeos",
-        channel_videos_desc: "Obtenha a lista completa de vídeos deste canal com todos os metadados (visualizações, curtidas, comentários e duração).",
+        channel_videos_desc: "Obtenha a lista de vídeos deste canal (todos ou entre duas datas específicas) com visualizações, curtidas, comentários e duração.",
+        label_videos_scope: "Modo de Visualização",
         channel_videos_cost_label: "Estimativa de Cota Necessária:",
         channel_videos_cost_desc: "Custo calculado: 2 unidades de cota a cada 50 vídeos.",
         btn_start_channel_videos_extraction: "Listar todos os vídeos do canal",
+        btn_start_channel_videos_date_extraction: "Listar vídeos entre as datas",
         channel_videos_status: "Coletando...",
         btn_export_channel_videos_csv: "Exportar CSV de Vídeos",
         channel_comments_title: "Extrair comentários dos vídeos do canal",
@@ -98,6 +101,18 @@ const translations = {
         btn_batch_pause: "Pausar Processo",
         btn_export_batch_metadata: "Exportar CSV de Metadados",
         btn_export_batch_videos: "Exportar CSV de Vídeos",
+
+        // Comentários em Lote (por URL de Vídeos)
+        batch_comments_title: "Extrair Comentários de Vídeos em Lote",
+        batch_comments_desc: "Cole uma lista de URLs de vídeos do YouTube e delimite 10, 100 ou 1.000 comentários para extrair por vídeo.",
+        batch_comments_input_label: "URLs dos Vídeos do YouTube — uma por linha ou separadas por vírgula",
+        batch_comments_input_placeholder: "Ex:\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/jNQXAC9IVRw\nhttps://www.youtube.com/shorts/5qap5aO4i9A",
+        batch_comments_input_desc: "Aceita links completos do YouTube (<strong>youtube.com/watch?v=...</strong>, <strong>youtu.be/...</strong>, <strong>youtube.com/shorts/...</strong>) ou IDs de vídeo (11 caracteres).",
+        batch_comments_metric_videos: "Vídeos Válidos Identificados",
+        opt_batch_limit_10: "10 comentários (1 chamada por vídeo)",
+        opt_batch_limit_100: "100 comentários (1 chamada por vídeo)",
+        opt_batch_limit_1000: "1.000 comentários (até 10 chamadas por vídeo)",
+        btn_start_batch_comments: "Extrair Comentários em Lote",
 
         // Modal
         modal_title: "Guia do Pesquisador",
@@ -145,6 +160,7 @@ const translations = {
         tab_comments: "Comments by Topic",
         tab_channel: "Analyze Channel",
         tab_batch_channels: "Batch Channels",
+        tab_batch_comments: "Batch Comments",
         
         // Step 1
         step1_title: "Step 1: Video Sampling",
@@ -199,10 +215,12 @@ const translations = {
         channel_metric_videos: "Uploaded Videos",
         channel_metric_views: "Total Views",
         channel_videos_title: "Video Listing",
-        channel_videos_desc: "Get the complete list of videos for this channel with all metadata (views, likes, comments, and duration).",
+        channel_videos_desc: "Get the list of videos for this channel (all or between two specific dates) with views, likes, comments, and duration.",
+        label_videos_scope: "View Mode",
         channel_videos_cost_label: "Estimated Quota Needed:",
         channel_videos_cost_desc: "Calculated cost: 2 quota units per 50 videos.",
         btn_start_channel_videos_extraction: "List all videos of the channel",
+        btn_start_channel_videos_date_extraction: "List videos between dates",
         channel_videos_status: "Collecting...",
         btn_export_channel_videos_csv: "Export Videos CSV",
         channel_comments_title: "Extract comments from channel videos",
@@ -231,6 +249,18 @@ const translations = {
         btn_batch_pause: "Pause Process",
         btn_export_batch_metadata: "Export Metadata CSV",
         btn_export_batch_videos: "Export Videos CSV",
+
+        // Batch Video Comments
+        batch_comments_title: "Extract Video Comments in Batch",
+        batch_comments_desc: "Paste a list of YouTube video URLs and limit to 10, 100, or 1,000 comments to extract per video.",
+        batch_comments_input_label: "YouTube Video URLs — one per line or separated by comma",
+        batch_comments_input_placeholder: "Ex:\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/jNQXAC9IVRw\nhttps://www.youtube.com/shorts/5qap5aO4i9A",
+        batch_comments_input_desc: "Accepts full YouTube links (<strong>youtube.com/watch?v=...</strong>, <strong>youtu.be/...</strong>, <strong>youtube.com/shorts/...</strong>) or video IDs (11 characters).",
+        batch_comments_metric_videos: "Valid Videos Identified",
+        opt_batch_limit_10: "10 comments (1 call per video)",
+        opt_batch_limit_100: "100 comments (1 call per video)",
+        opt_batch_limit_1000: "1,000 comments (up to 10 calls per video)",
+        btn_start_batch_comments: "Extract Comments in Batch",
 
         // Modal
         modal_title: "Researcher Guide",

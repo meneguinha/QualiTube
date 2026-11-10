@@ -31,6 +31,7 @@ const AppState = {
 
     // Controle de vídeos do canal
     channelVideos: [],
+    allChannelVideos: [],
     isExtractingChannelVideos: false,
     currentChannelUploadsPlaylistId: '',
     currentChannelVideoCount: 0,
@@ -49,6 +50,19 @@ const AppState = {
     batchChannelsVideos: [],
     isProcessingBatchChannels: false,
     pauseBatchChannelsRequested: false,
+
+    // Controle de comentários de vídeos em lote (por URL)
+    batchVideosDetails: new Map(),
+    batchExtractedComments: [],
+    isExtractingBatchComments: false,
+    pauseBatchCommentsRequested: false,
+    batchCommentsQueue: [],
+    currentBatchCommentsQueueIndex: 0,
+    batchCommentsNextPageToken: null,
+    batchCommentsCollectedForCurrentVideo: 0,
+    batchCommentsQueueSignature: '',
+
+    pendingComplianceCallback: null,
     language: 'pt'
 };
 
@@ -115,6 +129,10 @@ const DOM = {
     channelMetricViews: document.getElementById('channel-metric-views'),
 
     // Extração de vídeos do canal
+    channelVideosScope: document.getElementById('channel-videos-scope'),
+    channelVideosDatesWrapper: document.getElementById('channel-videos-dates-wrapper'),
+    channelVideosDateStart: document.getElementById('channel-videos-date-start'),
+    channelVideosDateEnd: document.getElementById('channel-videos-date-end'),
     channelVideosEstimatedCost: document.getElementById('channel-videos-estimated-cost'),
     channelVideosCostBreakdown: document.getElementById('channel-videos-cost-breakdown'),
     btnStartChannelVideosExtraction: document.getElementById('btn-start-channel-videos-extraction'),
@@ -166,6 +184,24 @@ const DOM = {
     batchChannelsVideosTitle: document.getElementById('batch-channels-videos-title'),
     btnExportBatchChannelsVideosCsv: document.getElementById('btn-export-batch-channels-videos-csv'),
     batchChannelsVideosTbody: document.getElementById('batch-channels-videos-tbody'),
+
+    // Módulo de Comentários em Lote (por URL de Vídeos)
+    batchCommentsUrlsInput: document.getElementById('batch-comments-urls-input'),
+    batchCommentsVideosCount: document.getElementById('batch-comments-videos-count'),
+    batchCommentsEstimatedCost: document.getElementById('batch-comments-estimated-cost'),
+    batchCommentsCostBreakdown: document.getElementById('batch-comments-cost-breakdown'),
+    batchCommentsLimit: document.getElementById('batch-comments-limit'),
+    btnStartBatchComments: document.getElementById('btn-start-batch-comments'),
+    btnPauseBatchComments: document.getElementById('btn-pause-batch-comments'),
+    batchCommentsProgressWrapper: document.getElementById('batch-comments-progress-wrapper'),
+    batchCommentsStatusText: document.getElementById('batch-comments-status-text'),
+    batchCommentsProgressPercentage: document.getElementById('batch-comments-progress-percentage'),
+    batchCommentsProgressFill: document.getElementById('batch-comments-progress-fill'),
+    batchCommentsLogConsole: document.getElementById('batch-comments-log-console'),
+    batchCommentsExportWrapper: document.getElementById('batch-comments-export-wrapper'),
+    batchCommentsResultsSummary: document.getElementById('batch-comments-results-summary'),
+    btnExportBatchCommentsGexf: document.getElementById('btn-export-batch-comments-gexf'),
+    btnExportBatchCommentsCsv: document.getElementById('btn-export-batch-comments-csv'),
 
     // Guia do Pesquisador (Modal)
     linkResearcherGuide: document.getElementById('link-researcher-guide'),
@@ -256,6 +292,15 @@ function setupEventListeners() {
     });
 
     // Extração de vídeos do canal
+    if (DOM.channelVideosScope) {
+        DOM.channelVideosScope.addEventListener('change', handleChannelVideosScopeChange);
+    }
+    if (DOM.channelVideosDateStart) {
+        DOM.channelVideosDateStart.addEventListener('change', updateChannelVideosScopeUI);
+    }
+    if (DOM.channelVideosDateEnd) {
+        DOM.channelVideosDateEnd.addEventListener('change', updateChannelVideosScopeUI);
+    }
     DOM.btnStartChannelVideosExtraction.addEventListener('click', startChannelVideosExtractionWorkflow);
     DOM.btnExportChannelVideosCsv.addEventListener('click', exportChannelVideosCSV);
 
@@ -275,6 +320,26 @@ function setupEventListeners() {
     DOM.btnBatchChannelsPause.addEventListener('click', pauseBatchChannelsWorkflow);
     DOM.btnExportBatchChannelsMetadataCsv.addEventListener('click', exportBatchChannelsMetadataCSV);
     DOM.btnExportBatchChannelsVideosCsv.addEventListener('click', exportBatchChannelsVideosCSV);
+
+    // Eventos do Módulo de Comentários em Lote (por URL de Vídeos)
+    if (DOM.batchCommentsUrlsInput) {
+        DOM.batchCommentsUrlsInput.addEventListener('input', updateBatchCommentsSummary);
+    }
+    if (DOM.batchCommentsLimit) {
+        DOM.batchCommentsLimit.addEventListener('change', updateBatchCommentsSummary);
+    }
+    if (DOM.btnStartBatchComments) {
+        DOM.btnStartBatchComments.addEventListener('click', () => requestComplianceAndRun(startBatchCommentsExtractionWorkflow));
+    }
+    if (DOM.btnPauseBatchComments) {
+        DOM.btnPauseBatchComments.addEventListener('click', pauseBatchCommentsExtractionWorkflow);
+    }
+    if (DOM.btnExportBatchCommentsCsv) {
+        DOM.btnExportBatchCommentsCsv.addEventListener('click', exportBatchCommentsCSV);
+    }
+    if (DOM.btnExportBatchCommentsGexf) {
+        DOM.btnExportBatchCommentsGexf.addEventListener('click', exportBatchCommentsGEXF);
+    }
 
     // Eventos do Guia do Pesquisador (Modal)
     if (DOM.linkResearcherGuide) {
@@ -434,13 +499,18 @@ function closeResearcherModal() {
 }
 
 // Funções de Controle do Modal de Compliance
-function requestComplianceAndExtract() {
+function requestComplianceAndRun(callback) {
     const accepted = sessionStorage.getItem('qualitube_compliance_accepted');
     if (accepted === 'true') {
-        startExtractionWorkflow();
+        callback();
     } else {
+        AppState.pendingComplianceCallback = callback;
         openComplianceModal();
     }
+}
+
+function requestComplianceAndExtract() {
+    requestComplianceAndRun(startExtractionWorkflow);
 }
 
 function openComplianceModal() {
@@ -470,7 +540,9 @@ function closeComplianceModal() {
 function handleComplianceAgree() {
     sessionStorage.setItem('qualitube_compliance_accepted', 'true');
     closeComplianceModal();
-    startExtractionWorkflow();
+    const cb = AppState.pendingComplianceCallback || startExtractionWorkflow;
+    AppState.pendingComplianceCallback = null;
+    cb();
 }
 
 function handleComplianceModalKeyDown(e) {
@@ -1110,6 +1182,7 @@ async function performChannelAnalysis() {
 
     // Limpa o estado anterior do canal para evitar misturar dados de sessões anteriores
     AppState.channelVideos = [];
+    AppState.allChannelVideos = [];
     AppState.channelCommentsQueue = [];
     AppState.channelExtractedComments = [];
     AppState.currentChannelCommentsQueueIndex = 0;
@@ -1125,6 +1198,18 @@ async function performChannelAnalysis() {
     DOM.channelCommentsProgressWrapper.style.display = 'none';
     DOM.channelVideosResultsWrapper.style.display = 'none';
     DOM.channelVideosProgressWrapper.style.display = 'none';
+    if (DOM.channelVideosScope) {
+        DOM.channelVideosScope.value = 'all';
+    }
+    if (DOM.channelVideosDatesWrapper) {
+        DOM.channelVideosDatesWrapper.style.display = 'none';
+    }
+    if (DOM.channelVideosDateStart) {
+        DOM.channelVideosDateStart.value = '';
+    }
+    if (DOM.channelVideosDateEnd) {
+        DOM.channelVideosDateEnd.value = '';
+    }
 
     try {
         const url = `${BACKEND_URL}/api/channel?q=${encodeURIComponent(query)}`;
@@ -1164,16 +1249,11 @@ async function performChannelAnalysis() {
         AppState.currentChannelUploadsPlaylistId = channel.uploads_playlist_id;
         AppState.currentChannelVideoCount = channel.video_count;
 
-        // Calcular e exibir estimativa de cota: 2 unidades a cada 50 vídeos
-        const estimatedCost = Math.ceil(channel.video_count / 50) * 2;
-        DOM.channelVideosEstimatedCost.textContent = `${estimatedCost} unidades`;
-        DOM.channelVideosCostBreakdown.textContent = `Custo calculado: 2 unidades de cota a cada 50 vídeos (Total de ${channel.video_count} vídeos).`;
-
-        // Resetar UI de extração de vídeos anterior
+        // Resetar UI de extração de vídeos anterior e atualizar estimativa de cota
         DOM.channelVideosResultsWrapper.style.display = 'none';
         DOM.channelVideosProgressWrapper.style.display = 'none';
         DOM.btnStartChannelVideosExtraction.disabled = false;
-        DOM.btnStartChannelVideosExtraction.innerHTML = '<i class="fa-solid fa-play"></i> Listar todos os vídeos do canal';
+        updateChannelVideosScopeUI();
 
         // Exibe o painel de listagem de vídeos do canal
         DOM.channelVideosExtractionPanel.style.display = 'block';
@@ -1198,12 +1278,109 @@ async function performChannelAnalysis() {
 }
 
 /**
- * Inicia o fluxo de extração de todos os vídeos de um canal de forma paginada.
+ * Controla a exibição dos campos de data na Listagem de Vídeos do Canal.
+ */
+function handleChannelVideosScopeChange() {
+    const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
+    if (DOM.channelVideosDatesWrapper) {
+        DOM.channelVideosDatesWrapper.style.display = scope === 'date' ? 'grid' : 'none';
+    }
+    updateChannelVideosScopeUI();
+}
+
+/**
+ * Atualiza o texto do botão e a estimativa de cota na Listagem de Vídeos do Canal.
+ */
+function updateChannelVideosScopeUI() {
+    const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
+    const totalVideos = AppState.currentChannelVideoCount || 0;
+    const maxEstimatedCost = Math.ceil(totalVideos / 50) * 2;
+
+    if (!AppState.isExtractingChannelVideos && DOM.btnStartChannelVideosExtraction) {
+        if (scope === 'date') {
+            const label = (typeof translations !== 'undefined' && translations[AppState.language] && translations[AppState.language].btn_start_channel_videos_date_extraction)
+                ? translations[AppState.language].btn_start_channel_videos_date_extraction
+                : 'Listar vídeos entre as datas';
+            DOM.btnStartChannelVideosExtraction.innerHTML = `<i class="fa-solid fa-calendar-days"></i> ${label}`;
+        } else {
+            const label = (typeof translations !== 'undefined' && translations[AppState.language] && translations[AppState.language].btn_start_channel_videos_extraction)
+                ? translations[AppState.language].btn_start_channel_videos_extraction
+                : 'Listar todos os vídeos do canal';
+            DOM.btnStartChannelVideosExtraction.innerHTML = `<i class="fa-solid fa-play"></i> ${label}`;
+        }
+    }
+
+    if (AppState.allChannelVideos && AppState.allChannelVideos.length > 0) {
+        DOM.channelVideosEstimatedCost.textContent = '0 unidades (em cache)';
+        DOM.channelVideosCostBreakdown.textContent = `Todos os ${AppState.allChannelVideos.length} vídeos deste canal já foram carregados nesta sessão. A filtragem não consumirá nova cota.`;
+        return;
+    }
+
+    if (scope === 'date') {
+        DOM.channelVideosEstimatedCost.textContent = `Até ${maxEstimatedCost} unidades`;
+        DOM.channelVideosCostBreakdown.textContent = `Custo: 2 unidades a cada 50 vídeos verificados. A busca para automaticamente ao ultrapassar a Data Inicial informada.`;
+    } else {
+        DOM.channelVideosEstimatedCost.textContent = `${maxEstimatedCost} unidades`;
+        DOM.channelVideosCostBreakdown.textContent = `Custo calculado: 2 unidades de cota a cada 50 vídeos (Total de ${totalVideos} vídeos).`;
+    }
+}
+
+/**
+ * Inicia o fluxo de extração e listagem de vídeos de um canal (todos ou entre duas datas).
  */
 async function startChannelVideosExtractionWorkflow() {
     if (AppState.isExtractingChannelVideos) return;
     if (!AppState.currentChannelUploadsPlaylistId) {
         alert('Por favor, faça a análise de um canal primeiro.');
+        return;
+    }
+
+    const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
+    let start = null;
+    let end = null;
+
+    if (scope === 'date') {
+        const startDateStr = DOM.channelVideosDateStart ? DOM.channelVideosDateStart.value : '';
+        const endDateStr = DOM.channelVideosDateEnd ? DOM.channelVideosDateEnd.value : '';
+
+        if (!startDateStr && !endDateStr) {
+            alert('Por favor, informe a Data Inicial e/ou a Data Final para visualizar os vídeos no período.');
+            return;
+        }
+
+        start = startDateStr ? new Date(startDateStr + 'T00:00:00') : null;
+        end = endDateStr ? new Date(endDateStr + 'T23:59:59.999') : null;
+
+        if (start && end && start > end) {
+            alert('A Data Inicial não pode ser posterior à Data Final.');
+            return;
+        }
+    }
+
+    // Se todos os vídeos do canal já estiverem carregados em memória, filtra localmente sem gastar cota
+    if (AppState.allChannelVideos && AppState.allChannelVideos.length > 0) {
+        DOM.channelVideosTbody.innerHTML = '';
+        if (scope === 'date') {
+            AppState.channelVideos = AppState.allChannelVideos.filter(video => {
+                const publishDate = new Date(video.published_at);
+                if (start && publishDate < start) return false;
+                if (end && publishDate > end) return false;
+                return true;
+            });
+        } else {
+            AppState.channelVideos = [...AppState.allChannelVideos];
+        }
+
+        renderChannelVideosBatch(AppState.channelVideos);
+        DOM.channelVideosProgressWrapper.style.display = 'block';
+        DOM.channelVideosProgressFill.style.width = '100%';
+        DOM.channelVideosProgressPercentage.textContent = '100%';
+        DOM.channelVideosStatusText.textContent = scope === 'date'
+            ? `Filtro concluído! ${AppState.channelVideos.length} vídeo(s) encontrado(s) no período selecionado.`
+            : `Listagem concluída! Total de ${AppState.channelVideos.length} vídeos.`;
+        DOM.channelVideosCountTitle.textContent = `Vídeos Listados (${AppState.channelVideos.length})`;
+        DOM.channelVideosResultsWrapper.style.display = 'block';
+        calculateChannelCommentsEstimatedCost();
         return;
     }
 
@@ -1226,6 +1403,9 @@ async function startChannelVideosExtractionWorkflow() {
     const totalVideos = AppState.currentChannelVideoCount;
     let nextPageToken = null;
     let hasMore = true;
+    let stoppedEarlyByDate = false;
+    let inspectedCount = 0;
+    const allFetchedInThisRun = [];
 
     try {
         while (hasMore) {
@@ -1248,31 +1428,70 @@ async function startChannelVideosExtractionWorkflow() {
             updateQuotaUI();
 
             const newVideos = payload.data || [];
-            AppState.channelVideos = [...AppState.channelVideos, ...newVideos];
-            
-            // Renderiza na tabela
-            renderChannelVideosBatch(newVideos);
+            inspectedCount += newVideos.length;
+            allFetchedInThisRun.push(...newVideos);
+
+            if (scope === 'date') {
+                const matchingVideos = newVideos.filter(video => {
+                    const publishDate = new Date(video.published_at);
+                    if (start && publishDate < start) return false;
+                    if (end && publishDate > end) return false;
+                    return true;
+                });
+
+                if (matchingVideos.length > 0) {
+                    AppState.channelVideos = [...AppState.channelVideos, ...matchingVideos];
+                    renderChannelVideosBatch(matchingVideos);
+                }
+
+                // Como a playlist de uploads do YouTube vem ordenada dos mais recentes para os mais antigos,
+                // se houver Data Inicial (start) e todos os vídeos desta página já forem anteriores a start, podemos encerrar a paginação!
+                if (start && newVideos.length > 0 && newVideos.every(v => new Date(v.published_at) < start)) {
+                    stoppedEarlyByDate = true;
+                    hasMore = false;
+                }
+            } else {
+                AppState.channelVideos = [...AppState.channelVideos, ...newVideos];
+                renderChannelVideosBatch(newVideos);
+            }
 
             nextPageToken = payload.pagination.next_page_token;
 
             // Calcula progresso
-            const currentCount = AppState.channelVideos.length;
-            const progressPercent = totalVideos > 0 ? Math.min(Math.round((currentCount / totalVideos) * 100), 100) : 100;
+            const progressPercent = stoppedEarlyByDate
+                ? 100
+                : (totalVideos > 0 ? Math.min(Math.round((inspectedCount / totalVideos) * 100), 100) : 100);
             
             DOM.channelVideosProgressFill.style.width = `${progressPercent}%`;
             DOM.channelVideosProgressPercentage.textContent = `${progressPercent}%`;
-            DOM.channelVideosStatusText.textContent = `Coletados ${currentCount} de ${totalVideos} vídeos...`;
+
+            if (scope === 'date') {
+                DOM.channelVideosStatusText.textContent = `Verificados ${inspectedCount} vídeos (${AppState.channelVideos.length} no período selecionado)...`;
+            } else {
+                DOM.channelVideosStatusText.textContent = `Coletados ${AppState.channelVideos.length} de ${totalVideos} vídeos...`;
+            }
 
             if (!nextPageToken || newVideos.length === 0) {
                 hasMore = false;
             }
 
             // Pequeno delay
-            await new Promise(resolve => setTimeout(resolve, 100));
+            if (hasMore) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+        }
+
+        // Se percorreu até o final da playlist sem interrupção antecipada, salva todos os vídeos em cache
+        if (!stoppedEarlyByDate && allFetchedInThisRun.length > 0) {
+            AppState.allChannelVideos = allFetchedInThisRun;
         }
 
         // Concluído com sucesso
-        DOM.channelVideosStatusText.textContent = `Coleta concluída! Total de ${AppState.channelVideos.length} vídeos.`;
+        if (scope === 'date') {
+            DOM.channelVideosStatusText.textContent = `Coleta concluída! ${AppState.channelVideos.length} vídeo(s) encontrado(s) entre as datas informadas.`;
+        } else {
+            DOM.channelVideosStatusText.textContent = `Coleta concluída! Total de ${AppState.channelVideos.length} vídeos.`;
+        }
         DOM.channelVideosCountTitle.textContent = `Vídeos Listados (${AppState.channelVideos.length})`;
         DOM.channelVideosResultsWrapper.style.display = 'block';
 
@@ -1280,6 +1499,7 @@ async function startChannelVideosExtractionWorkflow() {
         DOM.channelCommentsExtractionPanel.style.display = 'block';
         DOM.btnStartChannelCommentsExtraction.disabled = false;
         DOM.btnStartChannelCommentsExtraction.title = "";
+        updateChannelVideosScopeUI();
         calculateChannelCommentsEstimatedCost();
     } catch (err) {
         alert(`Erro na extração de vídeos: ${err.message}`);
@@ -1287,7 +1507,7 @@ async function startChannelVideosExtractionWorkflow() {
     } finally {
         AppState.isExtractingChannelVideos = false;
         DOM.btnStartChannelVideosExtraction.disabled = false;
-        DOM.btnStartChannelVideosExtraction.innerHTML = '<i class="fa-solid fa-play"></i> Listar todos os vídeos do canal';
+        updateChannelVideosScopeUI();
     }
 }
 
@@ -1382,22 +1602,26 @@ function handleChannelCommentsScopeChange() {
  * Retorna os vídeos filtrados por escopo e data.
  */
 function getFilteredChannelVideos() {
-    if (!AppState.channelVideos || AppState.channelVideos.length === 0) {
+    const sourceVideos = (AppState.allChannelVideos && AppState.allChannelVideos.length > 0)
+        ? AppState.allChannelVideos
+        : AppState.channelVideos;
+
+    if (!sourceVideos || sourceVideos.length === 0) {
         return [];
     }
 
     const scope = DOM.channelCommentsScope.value;
     if (scope === 'all') {
-        return AppState.channelVideos;
+        return sourceVideos;
     }
 
     const startDateStr = DOM.channelCommentsDateStart.value;
     const endDateStr = DOM.channelCommentsDateEnd.value;
 
     const start = startDateStr ? new Date(startDateStr + 'T00:00:00') : null;
-    const end = endDateStr ? new Date(endDateStr + 'T23:59:59') : null;
+    const end = endDateStr ? new Date(endDateStr + 'T23:59:59.999') : null;
 
-    return AppState.channelVideos.filter(video => {
+    return sourceVideos.filter(video => {
         const publishDate = new Date(video.published_at);
         if (start && publishDate < start) return false;
         if (end && publishDate > end) return false;
@@ -2194,4 +2418,324 @@ function exportBatchChannelsVideosCSV() {
     }
     const filename = `qualitube_canais_lote_videos_${Date.now()}.csv`;
     ExportUtils.downloadBatchChannelsVideosCSV(realVideos, filename);
+}
+
+// ----------------- MÓDULO: COMENTÁRIOS DE VÍDEOS EM LOTE (POR URL) -----------------
+
+/**
+ * Extrai o ID de vídeo de 11 caracteres a partir de uma URL do YouTube ou ID direto.
+ */
+function extractVideoIdFromInput(token) {
+    if (!token) return null;
+    const trimmed = token.trim();
+    if (!trimmed) return null;
+
+    // 1. Formato watch?v=VIDEO_ID
+    const watchMatch = trimmed.match(/[?&]v=([a-zA-Z0-9_-]{11})(?:[&#]|$)/);
+    if (watchMatch) return watchMatch[1];
+
+    // 2. Formato youtu.be/VIDEO_ID
+    const shortMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})(?:[?&#/]|$)/);
+    if (shortMatch) return shortMatch[1];
+
+    // 3. Formato youtube.com/shorts|live|embed|v/VIDEO_ID
+    const pathMatch = trimmed.match(/youtube\.com\/(?:shorts|live|embed|v)\/([a-zA-Z0-9_-]{11})(?:[?&#/]|$)/);
+    if (pathMatch) return pathMatch[1];
+
+    // 4. ID direto de 11 caracteres
+    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+        return trimmed;
+    }
+
+    return null;
+}
+
+/**
+ * Faz o parse de múltiplas URLs/IDs de vídeo colados pelo usuário (um por linha ou separados por vírgula/espaço),
+ * retornando uma lista de IDs únicos na ordem de entrada.
+ */
+function parseBatchVideoUrls(rawInput) {
+    if (!rawInput) return [];
+    const tokens = rawInput.split(/[\s,;]+/);
+    const uniqueIds = new Set();
+
+    tokens.forEach(token => {
+        const videoId = extractVideoIdFromInput(token);
+        if (videoId) {
+            uniqueIds.add(videoId);
+        }
+    });
+
+    return Array.from(uniqueIds);
+}
+
+/**
+ * Atualiza o contador de vídeos válidos e a estimativa de cota no módulo Comentários em Lote.
+ */
+function updateBatchCommentsSummary() {
+    if (!DOM.batchCommentsUrlsInput) return;
+
+    const videoIds = parseBatchVideoUrls(DOM.batchCommentsUrlsInput.value);
+    const count = videoIds.length;
+
+    if (DOM.batchCommentsVideosCount) {
+        DOM.batchCommentsVideosCount.textContent = count;
+    }
+
+    if (DOM.btnStartBatchComments) {
+        DOM.btnStartBatchComments.disabled = count === 0 || AppState.isExtractingBatchComments;
+    }
+
+    if (count === 0) {
+        if (DOM.batchCommentsEstimatedCost) DOM.batchCommentsEstimatedCost.textContent = '0 unidades';
+        if (DOM.batchCommentsCostBreakdown) DOM.batchCommentsCostBreakdown.textContent = 'Nenhuma URL de vídeo válida informada';
+        return;
+    }
+
+    const limit = parseInt(DOM.batchCommentsLimit.value) || 100;
+    const detailsCost = Math.ceil(count / 50);
+    const pagesPerVideo = Math.ceil(limit / 100);
+    const commentsCost = count * pagesPerVideo;
+    const totalCost = detailsCost + commentsCost;
+
+    if (DOM.batchCommentsEstimatedCost) {
+        DOM.batchCommentsEstimatedCost.textContent = `Até ${totalCost} unidades`;
+    }
+    if (DOM.batchCommentsCostBreakdown) {
+        DOM.batchCommentsCostBreakdown.textContent = `${detailsCost} cota(s) de metadados + até ${commentsCost} cota(s) de comentários (${pagesPerVideo} chamada(s) por vídeo para limite de ${limit.toLocaleString()})`;
+    }
+}
+
+/**
+ * Registra mensagens no console de logs do módulo de Comentários em Lote.
+ */
+function logBatchCommentsConsole(message, type = 'info') {
+    if (!DOM.batchCommentsLogConsole) return;
+    const time = new Date().toLocaleTimeString();
+    const entry = document.createElement('div');
+    entry.className = `log-entry ${type}`;
+    entry.innerHTML = `<span style="color: var(--text-muted)">[${time}]</span> ${message}`;
+    DOM.batchCommentsLogConsole.appendChild(entry);
+    DOM.batchCommentsLogConsole.scrollTop = DOM.batchCommentsLogConsole.scrollHeight;
+}
+
+/**
+ * Busca metadados básicos dos vídeos em lotes de 50 para enriquecer os logs e a exportação GEXF.
+ */
+async function fetchBatchVideosDetails(videoIds) {
+    logBatchCommentsConsole(`Coletando metadados de ${videoIds.length} vídeo(s) em lote...`, 'info');
+    try {
+        const response = await fetch(`${BACKEND_URL}/api/videos/details`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ video_ids: videoIds })
+        });
+
+        if (!response.ok) {
+            const errData = await response.json();
+            throw new Error(errData.detail || 'Erro ao carregar metadados dos vídeos.');
+        }
+
+        const payload = await response.json();
+        AppState.sessionQuotaSpent += payload.quota.operation_cost;
+        updateQuotaUI();
+
+        payload.data.forEach(detail => {
+            AppState.batchVideosDetails.set(detail.video_id, detail);
+        });
+
+        logBatchCommentsConsole(`Metadados carregados para ${payload.data.length} vídeo(s).`, 'success');
+    } catch (err) {
+        logBatchCommentsConsole(`Aviso ao buscar metadados dos vídeos: ${err.message}. Prosseguindo com a extração de comentários.`, 'warning');
+    }
+}
+
+/**
+ * Inicia ou retoma a extração de comentários de vídeos em lote a partir da lista de URLs.
+ */
+async function startBatchCommentsExtractionWorkflow() {
+    if (AppState.isExtractingBatchComments) return;
+
+    const videoIds = parseBatchVideoUrls(DOM.batchCommentsUrlsInput.value);
+    if (videoIds.length === 0) {
+        alert('Por favor, cole pelo menos uma URL válida de vídeo do YouTube.');
+        return;
+    }
+
+    const limitStr = DOM.batchCommentsLimit.value;
+    const currentSignature = `${videoIds.join(',')}|${limitStr}`;
+
+    DOM.batchCommentsExportWrapper.style.display = 'none';
+    AppState.isExtractingBatchComments = true;
+    AppState.pauseBatchCommentsRequested = false;
+
+    DOM.btnStartBatchComments.disabled = true;
+    DOM.btnPauseBatchComments.style.display = 'inline-flex';
+    DOM.btnPauseBatchComments.disabled = false;
+    DOM.btnPauseBatchComments.innerHTML = '<i class="fa-solid fa-pause"></i> Pausar Coleta';
+    DOM.batchCommentsProgressWrapper.style.display = 'block';
+
+    const isFreshRun =
+        AppState.batchCommentsQueueSignature !== currentSignature ||
+        AppState.batchCommentsQueue.length === 0 ||
+        AppState.currentBatchCommentsQueueIndex >= AppState.batchCommentsQueue.length;
+
+    if (isFreshRun) {
+        AppState.batchCommentsQueueSignature = currentSignature;
+        AppState.batchCommentsQueue = videoIds;
+        AppState.currentBatchCommentsQueueIndex = 0;
+        AppState.batchExtractedComments = [];
+        AppState.batchVideosDetails = new Map();
+        AppState.batchCommentsNextPageToken = null;
+        AppState.batchCommentsCollectedForCurrentVideo = 0;
+
+        DOM.batchCommentsProgressPercentage.textContent = '0%';
+        DOM.batchCommentsProgressFill.style.width = '0%';
+        DOM.batchCommentsStatusText.textContent = 'Iniciando extração...';
+        DOM.batchCommentsLogConsole.innerHTML = '';
+
+        logBatchCommentsConsole(`Iniciando extração de comentários em lote para ${videoIds.length} vídeo(s) (limite: ${parseInt(limitStr).toLocaleString()} comentários/vídeo)...`, 'success');
+        await fetchBatchVideosDetails(videoIds);
+    } else {
+        logBatchCommentsConsole(`Retomando extração a partir do vídeo ${AppState.currentBatchCommentsQueueIndex + 1} de ${AppState.batchCommentsQueue.length}...`, 'warning');
+    }
+
+    await processBatchCommentsExtractionQueue();
+}
+
+/**
+ * Processa sequencialmente a fila de vídeos para extrair até 10, 100 ou 1.000 comentários por vídeo.
+ */
+async function processBatchCommentsExtractionQueue() {
+    const limit = parseInt(DOM.batchCommentsLimit.value) || 100;
+    const queue = AppState.batchCommentsQueue;
+
+    while (AppState.currentBatchCommentsQueueIndex < queue.length && !AppState.pauseBatchCommentsRequested) {
+        const videoId = queue[AppState.currentBatchCommentsQueueIndex];
+        const videoData = AppState.batchVideosDetails.get(videoId);
+        const videoTitle = videoData ? videoData.title : `Vídeo (${videoId})`;
+
+        DOM.batchCommentsStatusText.textContent = `Extraindo vídeo ${AppState.currentBatchCommentsQueueIndex + 1} de ${queue.length}...`;
+        logBatchCommentsConsole(`[Vídeo ${AppState.currentBatchCommentsQueueIndex + 1}/${queue.length}] Extraindo até ${limit.toLocaleString()} comentários de: "${videoTitle}"...`, 'info');
+
+        let hasMorePages = true;
+
+        while (hasMorePages && !AppState.pauseBatchCommentsRequested) {
+            const remaining = limit - AppState.batchCommentsCollectedForCurrentVideo;
+            if (remaining <= 0) {
+                hasMorePages = false;
+                break;
+            }
+
+            const maxResults = Math.min(remaining, 100);
+
+            try {
+                let url = `${BACKEND_URL}/api/comments?video_id=${encodeURIComponent(videoId)}&max_results=${maxResults}`;
+                if (AppState.batchCommentsNextPageToken) {
+                    url += `&page_token=${encodeURIComponent(AppState.batchCommentsNextPageToken)}`;
+                }
+
+                const response = await fetch(url);
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.detail || 'Falha ao coletar página de comentários.');
+                }
+
+                const payload = await response.json();
+
+                AppState.sessionQuotaSpent += payload.quota.operation_cost;
+                updateQuotaUI();
+
+                const pageComments = (payload.data || []).slice(0, remaining);
+                AppState.batchExtractedComments.push(...pageComments);
+                AppState.batchCommentsCollectedForCurrentVideo += pageComments.length;
+                AppState.batchCommentsNextPageToken = payload.pagination.next_page_token;
+
+                logBatchCommentsConsole(`Coletados +${pageComments.length} comentários (Total deste vídeo: ${AppState.batchCommentsCollectedForCurrentVideo}/${limit}).`, 'info');
+
+                if (!AppState.batchCommentsNextPageToken || AppState.batchCommentsCollectedForCurrentVideo >= limit || pageComments.length === 0) {
+                    hasMorePages = false;
+                }
+
+                if (hasMorePages) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            } catch (err) {
+                logBatchCommentsConsole(`Erro ao coletar comentários de "${videoTitle}": ${err.message}`, 'error');
+                hasMorePages = false;
+            }
+        }
+
+        if (AppState.pauseBatchCommentsRequested) {
+            break;
+        }
+
+        logBatchCommentsConsole(`Concluído vídeo: "${videoTitle}" (${AppState.batchCommentsCollectedForCurrentVideo} comentário(s) extraído(s)).`, 'success');
+        AppState.currentBatchCommentsQueueIndex++;
+        AppState.batchCommentsNextPageToken = null;
+        AppState.batchCommentsCollectedForCurrentVideo = 0;
+
+        const percent = Math.round((AppState.currentBatchCommentsQueueIndex / queue.length) * 100);
+        DOM.batchCommentsProgressPercentage.textContent = `${percent}%`;
+        DOM.batchCommentsProgressFill.style.width = `${percent}%`;
+    }
+
+    AppState.isExtractingBatchComments = false;
+    DOM.btnPauseBatchComments.style.display = 'none';
+    updateBatchCommentsSummary();
+
+    if (AppState.pauseBatchCommentsRequested) {
+        DOM.batchCommentsStatusText.textContent = 'Coleta pausada.';
+        logBatchCommentsConsole('Coleta pausada pelo pesquisador. O progresso atual foi preservado.', 'warning');
+    } else if (AppState.batchExtractedComments.length === 0) {
+        DOM.batchCommentsStatusText.textContent = 'Finalizado sem comentários.';
+        logBatchCommentsConsole(`Processo finalizado, porém nenhum comentário pôde ser extraído dos ${queue.length} vídeo(s). Verifique os erros acima.`, 'warning');
+    } else {
+        DOM.batchCommentsStatusText.textContent = 'Concluído!';
+        logBatchCommentsConsole(`Extração em lote finalizada! Total de ${AppState.batchExtractedComments.length.toLocaleString()} comentário(s) extraídos de ${queue.length} vídeo(s).`, 'success');
+        showBatchCommentsExportModule();
+    }
+}
+
+/**
+ * Solicita pausa na extração de comentários em lote.
+ */
+function pauseBatchCommentsExtractionWorkflow() {
+    AppState.pauseBatchCommentsRequested = true;
+    DOM.btnPauseBatchComments.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Pausando...';
+    DOM.btnPauseBatchComments.disabled = true;
+}
+
+/**
+ * Exibe a seção de exportação de comentários em lote.
+ */
+function showBatchCommentsExportModule() {
+    DOM.batchCommentsResultsSummary.textContent = `Foram extraídos com sucesso ${AppState.batchExtractedComments.length.toLocaleString()} comentário(s) de ${AppState.batchCommentsQueue.length} vídeo(s) analisado(s).`;
+    DOM.batchCommentsExportWrapper.style.display = 'block';
+    DOM.batchCommentsExportWrapper.scrollIntoView({ behavior: 'smooth' });
+}
+
+/**
+ * Exporta os comentários extraídos em lote no formato CSV.
+ */
+function exportBatchCommentsCSV() {
+    if (!AppState.batchExtractedComments || AppState.batchExtractedComments.length === 0) {
+        alert('Não há comentários para exportar.');
+        return;
+    }
+    const filename = `qualitube_comentarios_lote_${Date.now()}.csv`;
+    ExportUtils.downloadCommentsCSV(AppState.batchExtractedComments, filename);
+}
+
+/**
+ * Exporta a rede de interação dos comentários extraídos em lote no formato GEXF.
+ */
+function exportBatchCommentsGEXF() {
+    if (!AppState.batchExtractedComments || AppState.batchExtractedComments.length === 0) {
+        alert('Não há comentários para exportar.');
+        return;
+    }
+    const videosList = Array.from(AppState.batchVideosDetails.values());
+    const filename = `qualitube_rede_lote_${Date.now()}.gexf`;
+    ExportUtils.downloadNetworkGEXF(AppState.batchExtractedComments, videosList, filename);
 }

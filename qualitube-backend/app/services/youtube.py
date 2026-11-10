@@ -1,7 +1,9 @@
 import math
 from typing import Dict, Any, Optional, Tuple, List
+import httplib2
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from app.config import settings
 from app.schemas.responses import (
     PaginationMetadata,
     QuotaMetadata,
@@ -19,8 +21,10 @@ class YouTubeAPIService:
         if not api_key:
             raise ValueError("A chave da API do YouTube é obrigatória.")
         self.api_key = api_key
+        # Em ambiente local (DEBUG=True), contorna falhas de validação SSL de certificados locais/antivírus no Windows
+        http_client = httplib2.Http(disable_ssl_certificate_validation=settings.DEBUG)
         # Inicializa o cliente da API do Google sob demanda para manter o serviço 100% stateless
-        self.youtube = build("youtube", "v3", developerKey=self.api_key)
+        self.youtube = build("youtube", "v3", developerKey=self.api_key, http=http_client)
 
     def search_videos(
         self,

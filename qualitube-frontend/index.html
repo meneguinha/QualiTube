@@ -80,6 +80,9 @@
                 <button class="tab-btn" data-module="batch-channels" data-i18n="tab_batch_channels">
                     <i class="fa-solid fa-layer-group"></i> Canais em Lote
                 </button>
+                <button class="tab-btn" data-module="batch-comments" data-i18n="tab_batch_comments">
+                    <i class="fa-solid fa-comment-dots"></i> Comentários em Lote
+                </button>
             </nav>
 
             <!-- Área de Conteúdo do Módulo Ativo -->
@@ -340,10 +343,33 @@
                             <div class="header-icon sampling-icon"><i class="fa-solid fa-list-check"></i></div>
                             <div>
                                 <h2 data-i18n="channel_videos_title">Listagem de Vídeos</h2>
-                                <p data-i18n="channel_videos_desc">Obtenha a lista completa de vídeos deste canal com todos os metadados (visualizações, curtidas, comentários e duração).</p>
+                                <p data-i18n="channel_videos_desc">Obtenha a lista de vídeos deste canal (todos ou entre duas datas específicas) com visualizações, curtidas, comentários e duração.</p>
                             </div>
                         </div>
                         <div class="card-body">
+                            <!-- Configuração de Escopo da Listagem de Vídeos -->
+                            <div class="search-grid" style="grid-template-columns: 1fr; gap: 16px; margin-bottom: 16px;">
+                                <div class="input-field">
+                                    <label for="channel-videos-scope" data-i18n="label_videos_scope">Modo de Visualização</label>
+                                    <select id="channel-videos-scope">
+                                        <option value="all" data-i18n="opt_scope_all">Todos os vídeos do canal</option>
+                                        <option value="date" data-i18n="opt_scope_date">Vídeos publicados entre datas específicas</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Filtros de data para Listagem de Vídeos -->
+                            <div class="search-grid" id="channel-videos-dates-wrapper" style="display: none; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+                                <div class="input-field">
+                                    <label for="channel-videos-date-start" data-i18n="label_date_start">Data Inicial</label>
+                                    <input type="date" id="channel-videos-date-start">
+                                </div>
+                                <div class="input-field">
+                                    <label for="channel-videos-date-end" data-i18n="label_date_end">Data Final</label>
+                                    <input type="date" id="channel-videos-date-end">
+                                </div>
+                            </div>
+
                             <div class="quota-progress-container" style="margin-bottom: 16px; background-color: var(--bg-primary);">
                                 <div class="quota-info">
                                     <span data-i18n="channel_videos_cost_label">Estimativa de Cota Necessária:</span>
@@ -600,6 +626,107 @@
                                             <!-- Preenchido dinamicamente -->
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Área de Conteúdo do Módulo Comentários em Lote (por URL de Vídeos) -->
+            <div id="batch-comments-module-content" class="module-content">
+                <div class="workspace-grid">
+                    <section class="card shadow-lg" id="module-batch-comments">
+                        <div class="card-header">
+                            <div class="header-icon extraction-icon"><i class="fa-solid fa-comment-dots"></i></div>
+                            <div>
+                                <h2 data-i18n="batch_comments_title">Extrair Comentários de Vídeos em Lote</h2>
+                                <p data-i18n="batch_comments_desc">Cole uma lista de URLs de vídeos do YouTube e delimite 10, 100 ou 1.000 comentários para extrair por vídeo.</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="input-field" style="margin-bottom: 20px;">
+                                <label for="batch-comments-urls-input" data-i18n="batch_comments_input_label">URLs dos Vídeos do YouTube — uma por linha ou separadas por vírgula</label>
+                                <textarea id="batch-comments-urls-input" rows="8" data-i18n-placeholder="batch_comments_input_placeholder" placeholder="Ex:&#10;https://www.youtube.com/watch?v=dQw4w9WgXcQ&#10;https://youtu.be/jNQXAC9IVRw&#10;https://www.youtube.com/shorts/5qap5aO4i9A" style="width: 100%; background-color: var(--bg-primary); border: var(--border-width) solid var(--border-color); color: var(--text-primary); padding: 12px; border-radius: var(--radius-component); font-size: 13px; font-family: monospace; line-height: 1.5; resize: vertical; outline: none;"></textarea>
+                                <p style="margin-top: 6px; font-size: 11px; color: var(--text-secondary);" data-i18n="batch_comments_input_desc"><i class="fa-solid fa-circle-info" style="margin-right: 4px;"></i>Aceita links completos do YouTube (<strong>youtube.com/watch?v=...</strong>, <strong>youtu.be/...</strong>, <strong>youtube.com/shorts/...</strong>) ou IDs de vídeo (11 caracteres).</p>
+                            </div>
+
+                            <div class="selection-summary">
+                                <div class="summary-metric">
+                                    <span class="metric-label" data-i18n="batch_comments_metric_videos">Vídeos Válidos Identificados</span>
+                                    <span class="metric-value" id="batch-comments-videos-count">0</span>
+                                </div>
+                                <div class="summary-metric">
+                                    <span class="metric-label" data-i18n="metric_cost_estimate">Estimativa de Custos</span>
+                                    <span class="metric-value highlight" id="batch-comments-estimated-cost">0 unidades</span>
+                                    <small class="text-muted" id="batch-comments-cost-breakdown" data-i18n="cost_breakdown_desc">Custo em cota da API</small>
+                                </div>
+                            </div>
+
+                            <div class="extraction-controls">
+                                <div class="settings-inline">
+                                    <div class="input-field">
+                                        <label for="batch-comments-limit" data-i18n="max_comments_label">Máximo de comentários por vídeo</label>
+                                        <select id="batch-comments-limit">
+                                            <option value="10" data-i18n="opt_batch_limit_10">10 comentários (1 chamada por vídeo)</option>
+                                            <option value="100" selected data-i18n="opt_batch_limit_100">100 comentários (1 chamada por vídeo)</option>
+                                            <option value="1000" data-i18n="opt_batch_limit_1000">1.000 comentários (até 10 chamadas por vídeo)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="actions-group-row">
+                                    <button type="button" class="btn btn-success btn-lg" id="btn-start-batch-comments" disabled data-i18n="btn_start_batch_comments">
+                                        <i class="fa-solid fa-play"></i> Extrair Comentários em Lote
+                                    </button>
+                                    <button type="button" class="btn btn-warning btn-lg" id="btn-pause-batch-comments" style="display: none;" data-i18n="btn_pause_extraction">
+                                        <i class="fa-solid fa-pause"></i> Pausar Coleta
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Progresso da Coleta em Lote -->
+                            <div class="extraction-progress-panel" id="batch-comments-progress-wrapper" style="display: none;">
+                                <div class="progress-details">
+                                    <span id="batch-comments-status-text" data-i18n="extraction_status_processing">Processando...</span>
+                                    <span id="batch-comments-progress-percentage">0%</span>
+                                </div>
+                                <div class="progress-bar-bg-lg">
+                                    <div id="batch-comments-progress-fill" class="progress-bar-fill-lg" style="width: 0%;"></div>
+                                </div>
+                                <div class="extraction-logs" id="batch-comments-log-console">
+                                    <!-- Console de logs de extração em lote -->
+                                </div>
+                            </div>
+
+                            <!-- Exportação dos Comentários em Lote -->
+                            <div id="batch-comments-export-wrapper" style="display: none; margin-top: 24px; border-top: var(--border-width) solid var(--border-color); padding-top: 24px;">
+                                <div class="success-message">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    <div>
+                                        <h4 data-i18n="success_extraction_title">Extração Concluída com Sucesso!</h4>
+                                        <p id="batch-comments-results-summary">Foram extraídos 0 comentários do total de vídeos analisados.</p>
+                                    </div>
+                                </div>
+
+                                <div class="export-grid">
+                                    <!-- Card de Rede Gephi -->
+                                    <div class="export-card">
+                                        <h3 data-i18n="export_card_gexf_title"><i class="fa-solid fa-diagram-project"></i> Redes Sociais (.GEXF)</h3>
+                                        <p data-i18n="export_card_gexf_desc">Cria rede de interação (autores de comentários conectados aos vídeos). Pronto para importar no Gephi.</p>
+                                        <button type="button" class="btn btn-primary btn-block" id="btn-export-batch-comments-gexf" data-i18n="btn_export_gexf">
+                                            <i class="fa-solid fa-download"></i> Baixar GEXF (Redes)
+                                        </button>
+                                    </div>
+
+                                    <!-- Card de Planilha CSV -->
+                                    <div class="export-card">
+                                        <h3 data-i18n="export_card_csv_title"><i class="fa-solid fa-table"></i> Planilha Plana (.CSV)</h3>
+                                        <p data-i18n="export_card_csv_desc">Tabela de comentários limpa, incluindo IDs, texto, data, autor e likes. Adequado para R, SPSS, Python e Excel.</p>
+                                        <button type="button" class="btn btn-primary btn-block" id="btn-export-batch-comments-csv" data-i18n="btn_export_csv">
+                                            <i class="fa-solid fa-download"></i> Baixar CSV (Tabela)
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
