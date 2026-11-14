@@ -1,5 +1,7 @@
 /* Reset de estilos e variáveis CSS globais - Light Theme Minimalista */
 :root {
+    interpolate-size: allow-keywords;
+
     /* Cores principais */
     --bg-primary: #F5F2ED;      /* Parchment */
     --bg-card: #FFFFFF;         /* White card surface */
@@ -1188,6 +1190,25 @@ label, .sidebar-section h3, .table th {
     max-height: 1200px;
     padding: 16px 18px;
     border-top: var(--border-width) solid var(--border-color);
+}
+
+@supports (interpolate-size: allow-keywords) {
+    .accordion-content {
+        max-height: none;
+        block-size: 0;
+        transition: block-size 0.3s ease, padding 0.3s ease;
+    }
+
+    .accordion-item.active .accordion-content {
+        max-height: none;
+        block-size: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .accordion-content {
+        transition: none;
+    }
 }
 
 .accordion-content p {
