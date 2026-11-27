@@ -152,6 +152,33 @@ def get_channel_playlist_items_endpoint(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro interno do servidor: {str(e)}")
 
+@router.get("/channel/search-ids", response_model=EnvelopeResponse[List[str]])
+def search_channel_video_ids_endpoint(
+    channel_id: str = Query(..., description="ID do canal do YouTube (UC...)"),
+    published_after: str = Query(..., description="Início da janela em RFC 3339 / ISO 8601"),
+    published_before: str = Query(..., description="Fim da janela em RFC 3339 / ISO 8601"),
+    page_token: Optional[str] = Query(None),
+    max_results: int = Query(50, ge=1, le=50)
+):
+    """
+    Busca apenas IDs de vídeos de um canal em uma janela de datas via search.list.
+    Custo de cota: 100 unidades por página.
+    """
+    service = get_youtube_service()
+    try:
+        video_ids, pagination, quota = service.search_channel_video_ids(
+            channel_id=channel_id,
+            published_after=published_after,
+            published_before=published_before,
+            page_token=page_token,
+            max_results=max_results
+        )
+        return EnvelopeResponse(data=video_ids, pagination=pagination, quota=quota)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro interno do servidor: {str(e)}")
+
 @router.get("/channel/videos", response_model=EnvelopeResponse[List[VideoDetailModel]])
 def get_channel_videos_endpoint(
     playlist_id: str = Query(..., description="ID da playlist de uploads do canal (UU...)"),

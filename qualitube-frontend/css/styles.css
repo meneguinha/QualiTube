@@ -1465,6 +1465,37 @@ label, .sidebar-section h3, .table th {
     flex-shrink: 0;
 }
 
+.truncation-warning-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.btn-switch-historical {
+    background-color: var(--bg-card);
+    border: var(--border-width) solid var(--text-warning);
+    color: var(--text-warning);
+}
+
+.btn-switch-historical:hover {
+    background-color: var(--bg-primary);
+}
+
+.pagination-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.page-indicator {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    min-width: 48px;
+    text-align: center;
+}
+
 
 
 

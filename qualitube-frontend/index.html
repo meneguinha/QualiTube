@@ -309,6 +309,7 @@
                                             <span id="tag-channel-handle" class="tag-category">@handle</span>
                                             <span id="tag-channel-id" class="tag-metadata" style="cursor: pointer;" title="Clique para copiar ID"><i class="fa-regular fa-copy"></i> UC...</span>
                                             <span id="tag-channel-country" class="tag-metadata">País: BR</span>
+                                            <span id="tag-channel-created" class="tag-metadata">Criado em: --/--/----</span>
                                         </div>
                                     </div>
                                 </div>
@@ -361,6 +362,13 @@
 
                             <!-- Filtros de data para Listagem de Vídeos (suporta múltiplos intervalos) -->
                             <div id="channel-videos-dates-wrapper" class="date-ranges-container" style="display: none; margin-bottom: 16px;">
+                                <div class="input-field">
+                                    <label for="channel-videos-search-method" data-i18n="label_videos_search_method">Método de Busca</label>
+                                    <select id="channel-videos-search-method">
+                                        <option value="uploads" data-i18n="opt_method_uploads">Playlist Uploads (padrão — econômico, até ~20.000 vídeos mais recentes)</option>
+                                        <option value="historical_search" data-i18n="opt_method_historical">Busca Histórica por Dia (canais grandes / datas antigas — via search.list)</option>
+                                    </select>
+                                </div>
                                 <div id="channel-videos-date-ranges-list" class="date-ranges-list">
                                     <!-- Linhas de intervalos geradas/gerenciadas dinamicamente (inicia com 1 intervalo) -->
                                 </div>
@@ -424,6 +432,19 @@
                                             <!-- Populados dinamicamente -->
                                         </tbody>
                                     </table>
+                                </div>
+
+                                <div class="pagination-footer" id="channel-videos-pagination" style="display: none;">
+                                    <span id="channel-videos-pagination-info">Mostrando 0 vídeos</span>
+                                    <div class="pagination-controls">
+                                        <button type="button" class="btn btn-outline btn-xs" id="btn-channel-videos-prev" disabled data-i18n="btn_prev_page">
+                                            <i class="fa-solid fa-chevron-left"></i> Anterior
+                                        </button>
+                                        <span id="channel-videos-page-indicator" class="page-indicator">1 / 1</span>
+                                        <button type="button" class="btn btn-outline btn-xs" id="btn-channel-videos-next" disabled data-i18n="btn_next_page">
+                                            Próxima <i class="fa-solid fa-chevron-right"></i>
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div style="margin-top: 16px; display: flex; justify-content: flex-end;">

@@ -417,6 +417,61 @@ class YouTubeAPIService:
         except Exception as e:
             raise RuntimeError(f"Erro inesperado ao listar itens da playlist: {str(e)}") from e
 
+    def search_channel_video_ids(
+        self,
+        channel_id: str,
+        published_after: str,
+        published_before: str,
+        page_token: Optional[str] = None,
+        max_results: int = 50
+    ) -> Tuple[List[str], PaginationMetadata, QuotaMetadata]:
+        """
+        Busca apenas os IDs de vídeos de um canal em uma janela temporal via search.list.
+        Ideal para canais grandes (>20.000 vídeos) onde a playlist uploads é truncada.
+        Custo de cota: 100 unidades por página (sem chamar videos.list).
+        """
+        operation_cost = 100
+
+        try:
+            params = {
+                "part": "id",
+                "channelId": channel_id,
+                "type": "video",
+                "order": "date",
+                "maxResults": min(max_results, 50),
+                "publishedAfter": published_after,
+                "publishedBefore": published_before,
+            }
+            if page_token:
+                params["pageToken"] = page_token
+
+            request = self.youtube.search().list(**params)
+            response = request.execute()
+
+            video_ids: List[str] = []
+            for item in response.get("items", []):
+                v_id = item.get("id", {}).get("videoId")
+                if v_id:
+                    video_ids.append(v_id)
+
+            pagination = PaginationMetadata(
+                next_page_token=response.get("nextPageToken"),
+                prev_page_token=response.get("prevPageToken"),
+                total_results=response.get("pageInfo", {}).get("totalResults")
+            )
+
+            quota = QuotaMetadata(
+                operation_cost=operation_cost,
+                cumulative_session_cost=operation_cost
+            )
+
+            return video_ids, pagination, quota
+
+        except HttpError as e:
+            raise RuntimeError(f"Erro ao acessar a API do YouTube (search/channel-ids): {e.reason}") from e
+        except Exception as e:
+            raise RuntimeError(f"Erro inesperado na busca histórica de vídeos do canal: {str(e)}") from e
+
     def get_channel_videos(
         self,
         playlist_id: str,
