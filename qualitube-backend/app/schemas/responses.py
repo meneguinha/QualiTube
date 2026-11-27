@@ -55,6 +55,11 @@ class VideoDetailModel(BaseModel):
     comment_count: int
     duration: str
 
+# Schema leve para varredura de itens de playlist (playlistItems.list)
+class PlaylistItemModel(BaseModel):
+    video_id: str
+    published_at: str
+
 # Schema detalhado para informações do Canal (channels.list)
 class ChannelDetailModel(BaseModel):
     channel_id: str

@@ -131,8 +131,10 @@ const DOM = {
     // Extração de vídeos do canal
     channelVideosScope: document.getElementById('channel-videos-scope'),
     channelVideosDatesWrapper: document.getElementById('channel-videos-dates-wrapper'),
-    channelVideosDateStart: document.getElementById('channel-videos-date-start'),
-    channelVideosDateEnd: document.getElementById('channel-videos-date-end'),
+    channelVideosDateRangesList: document.getElementById('channel-videos-date-ranges-list'),
+    btnAddChannelVideosDateRange: document.getElementById('btn-add-channel-videos-date-range'),
+    channelVideosTruncationWarning: document.getElementById('channel-videos-truncation-warning'),
+    channelVideosTruncationWarningText: document.getElementById('channel-videos-truncation-warning-text'),
     channelVideosEstimatedCost: document.getElementById('channel-videos-estimated-cost'),
     channelVideosCostBreakdown: document.getElementById('channel-videos-cost-breakdown'),
     btnStartChannelVideosExtraction: document.getElementById('btn-start-channel-videos-extraction'),
@@ -295,11 +297,27 @@ function setupEventListeners() {
     if (DOM.channelVideosScope) {
         DOM.channelVideosScope.addEventListener('change', handleChannelVideosScopeChange);
     }
-    if (DOM.channelVideosDateStart) {
-        DOM.channelVideosDateStart.addEventListener('change', updateChannelVideosScopeUI);
+    if (DOM.channelVideosDateRangesList) {
+        resetChannelVideosDateRanges();
+        DOM.channelVideosDateRangesList.addEventListener('change', updateChannelVideosScopeUI);
+        DOM.channelVideosDateRangesList.addEventListener('click', (e) => {
+            const removeBtn = e.target.closest('.btn-remove-date-range');
+            if (!removeBtn) return;
+            const rows = DOM.channelVideosDateRangesList.querySelectorAll('.date-range-row');
+            if (rows.length <= 1) return;
+            const row = removeBtn.closest('.date-range-row');
+            if (row) {
+                row.remove();
+                syncChannelVideosDateRangeControls();
+                updateChannelVideosScopeUI();
+            }
+        });
     }
-    if (DOM.channelVideosDateEnd) {
-        DOM.channelVideosDateEnd.addEventListener('change', updateChannelVideosScopeUI);
+    if (DOM.btnAddChannelVideosDateRange) {
+        DOM.btnAddChannelVideosDateRange.addEventListener('click', () => {
+            addChannelVideosDateRangeRow();
+            updateChannelVideosScopeUI();
+        });
     }
     DOM.btnStartChannelVideosExtraction.addEventListener('click', startChannelVideosExtractionWorkflow);
     DOM.btnExportChannelVideosCsv.addEventListener('click', exportChannelVideosCSV);
@@ -467,6 +485,13 @@ function setLanguage(lang) {
             el.title = translations[lang][key];
         }
     });
+
+    if (typeof syncChannelVideosDateRangeControls === 'function') {
+        syncChannelVideosDateRangeControls();
+    }
+    if (typeof updateChannelVideosScopeUI === 'function') {
+        updateChannelVideosScopeUI();
+    }
 }
 
 // Funções de Controle do Modal do Pesquisador
@@ -1204,12 +1229,8 @@ async function performChannelAnalysis() {
     if (DOM.channelVideosDatesWrapper) {
         DOM.channelVideosDatesWrapper.style.display = 'none';
     }
-    if (DOM.channelVideosDateStart) {
-        DOM.channelVideosDateStart.value = '';
-    }
-    if (DOM.channelVideosDateEnd) {
-        DOM.channelVideosDateEnd.value = '';
-    }
+    resetChannelVideosDateRanges();
+    hideChannelVideosTruncationWarning();
 
     try {
         const url = `${BACKEND_URL}/api/channel?q=${encodeURIComponent(query)}`;
@@ -1278,12 +1299,186 @@ async function performChannelAnalysis() {
 }
 
 /**
+ * Adiciona uma nova linha de intervalo de datas (Data Inicial + Data Final) na Listagem de Vídeos do Canal.
+ */
+function addChannelVideosDateRangeRow(startVal = '', endVal = '') {
+    if (!DOM.channelVideosDateRangesList) return;
+
+    const row = document.createElement('div');
+    row.className = 'date-range-row';
+    row.innerHTML = `
+        <div class="input-field">
+            <label class="label-date-start"></label>
+            <input type="date" class="channel-videos-date-start" value="${startVal}">
+        </div>
+        <div class="input-field">
+            <label class="label-date-end"></label>
+            <input type="date" class="channel-videos-date-end" value="${endVal}">
+        </div>
+        <button type="button" class="btn btn-outline btn-remove-date-range" title="Remover intervalo" aria-label="Remover intervalo">
+            <i class="fa-solid fa-trash-can"></i>
+        </button>
+    `;
+    DOM.channelVideosDateRangesList.appendChild(row);
+    syncChannelVideosDateRangeControls();
+}
+
+/**
+ * Reinicia a lista de intervalos de datas para 1 linha vazia.
+ */
+function resetChannelVideosDateRanges() {
+    if (!DOM.channelVideosDateRangesList) return;
+    DOM.channelVideosDateRangesList.innerHTML = '';
+    addChannelVideosDateRangeRow();
+}
+
+/**
+ * Sincroniza rótulos (i18n) e visibilidade do botão de remover nos intervalos de datas.
+ */
+function syncChannelVideosDateRangeControls() {
+    if (!DOM.channelVideosDateRangesList) return;
+    const lang = AppState.language || 'pt';
+    const t = (typeof translations !== 'undefined' && translations[lang]) ? translations[lang] : {};
+    const startLabel = t.label_date_start || 'Data Inicial';
+    const endLabel = t.label_date_end || 'Data Final';
+    const removeTitle = t.btn_remove_date_range_title || 'Remover intervalo';
+
+    const rows = DOM.channelVideosDateRangesList.querySelectorAll('.date-range-row');
+    const canRemove = rows.length > 1;
+
+    rows.forEach((row) => {
+        const lblStart = row.querySelector('.label-date-start');
+        const lblEnd = row.querySelector('.label-date-end');
+        const btnRemove = row.querySelector('.btn-remove-date-range');
+        if (lblStart) lblStart.textContent = startLabel;
+        if (lblEnd) lblEnd.textContent = endLabel;
+        if (btnRemove) {
+            btnRemove.title = removeTitle;
+            btnRemove.setAttribute('aria-label', removeTitle);
+            btnRemove.style.display = canRemove ? 'inline-flex' : 'none';
+        }
+    });
+}
+
+/**
+ * Lê e valida todos os intervalos de datas configurados na Listagem de Vídeos do Canal.
+ * Preserva o fuso horário local (T00:00:00 / T23:59:59.999).
+ */
+function getChannelVideosDateRanges() {
+    if (!DOM.channelVideosDateRangesList) {
+        return { ranges: [], error: 'Container de datas não encontrado.' };
+    }
+
+    const rows = Array.from(DOM.channelVideosDateRangesList.querySelectorAll('.date-range-row'));
+    const ranges = [];
+    const isEn = AppState.language === 'en';
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const startInput = row.querySelector('.channel-videos-date-start');
+        const endInput = row.querySelector('.channel-videos-date-end');
+        const startStr = startInput ? startInput.value : '';
+        const endStr = endInput ? endInput.value : '';
+
+        if (!startStr && !endStr) {
+            continue;
+        }
+
+        const start = startStr ? new Date(startStr + 'T00:00:00') : null;
+        const end = endStr ? new Date(endStr + 'T23:59:59.999') : null;
+
+        if (start && end && start > end) {
+            const msg = rows.length > 1
+                ? (isEn
+                    ? `In date range #${i + 1}, the Start Date cannot be after the End Date.`
+                    : `No intervalo #${i + 1}, a Data Inicial não pode ser posterior à Data Final.`)
+                : (isEn
+                    ? 'The Start Date cannot be after the End Date.'
+                    : 'A Data Inicial não pode ser posterior à Data Final.');
+            return { ranges: [], error: msg };
+        }
+
+        ranges.push({ start, end, startStr, endStr });
+    }
+
+    if (ranges.length === 0) {
+        return {
+            ranges: [],
+            error: isEn
+                ? 'Please provide a Start Date and/or End Date in at least one date range.'
+                : 'Por favor, informe a Data Inicial e/ou a Data Final em pelo menos um intervalo.'
+        };
+    }
+
+    return { ranges, error: null };
+}
+
+/**
+ * Verifica se a data de publicação pertence a pelo menos um dos intervalos informados.
+ */
+function videoMatchesAnyDateRange(publishDate, ranges) {
+    if (!(publishDate instanceof Date) || isNaN(publishDate.getTime())) {
+        return false;
+    }
+    return ranges.some(r => {
+        if (r.start && publishDate < r.start) return false;
+        if (r.end && publishDate > r.end) return false;
+        return true;
+    });
+}
+
+/**
+ * Oculta o banner de aviso de truncamento da API na Listagem de Vídeos do Canal.
+ */
+function hideChannelVideosTruncationWarning() {
+    if (DOM.channelVideosTruncationWarning) {
+        DOM.channelVideosTruncationWarning.style.display = 'none';
+    }
+    if (DOM.channelVideosTruncationWarningText) {
+        DOM.channelVideosTruncationWarningText.innerHTML = '';
+    }
+}
+
+/**
+ * Exibe aviso transparente caso a API encerre a paginação antes de cruzar a menor Data Inicial.
+ */
+function showChannelVideosTruncationWarning(inspectedCount, oldestDateSeen, earliestStart) {
+    if (!DOM.channelVideosTruncationWarning || !DOM.channelVideosTruncationWarningText) return;
+
+    const isEn = AppState.language === 'en';
+    const locale = isEn ? 'en-US' : 'pt-BR';
+    const oldestStr = oldestDateSeen
+        ? oldestDateSeen.toLocaleDateString(locale)
+        : (isEn ? 'none (0 videos returned)' : 'nenhum (0 vídeos retornados)');
+    const earliestStr = earliestStart ? earliestStart.toLocaleDateString(locale) : '';
+    const countStr = inspectedCount.toLocaleString(locale);
+
+    if (isEn) {
+        DOM.channelVideosTruncationWarningText.innerHTML = `
+            <strong>Collection ended before reaching the earliest Start Date (${earliestStr}):</strong>
+            The YouTube Data API v3 stopped returning pages after scanning <strong>${countStr}</strong> video(s).
+            The oldest video reached was published on <strong>${oldestStr}</strong>.
+            On very large channels, the <code>uploads</code> playlist may be truncated by the API (~20,000 videos limit), or the channel may have no older videos.
+        `;
+    } else {
+        DOM.channelVideosTruncationWarningText.innerHTML = `
+            <strong>A paginação foi encerrada antes de alcançar a menor Data Inicial (${earliestStr}):</strong>
+            A YouTube Data API v3 parou de retornar páginas após percorrer <strong>${countStr}</strong> vídeo(s).
+            O vídeo mais antigo alcançado foi publicado em <strong>${oldestStr}</strong>.
+            Em canais muito grandes, a playlist <code>uploads</code> pode sofrer truncamento pela API (teto histórico de ~20.000 vídeos), ou o canal não possui vídeos mais antigos.
+        `;
+    }
+
+    DOM.channelVideosTruncationWarning.style.display = 'flex';
+}
+
+/**
  * Controla a exibição dos campos de data na Listagem de Vídeos do Canal.
  */
 function handleChannelVideosScopeChange() {
     const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
     if (DOM.channelVideosDatesWrapper) {
-        DOM.channelVideosDatesWrapper.style.display = scope === 'date' ? 'grid' : 'none';
+        DOM.channelVideosDatesWrapper.style.display = scope === 'date' ? 'flex' : 'none';
     }
     updateChannelVideosScopeUI();
 }
@@ -1293,8 +1488,10 @@ function handleChannelVideosScopeChange() {
  */
 function updateChannelVideosScopeUI() {
     const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
+    const isEn = AppState.language === 'en';
     const totalVideos = AppState.currentChannelVideoCount || 0;
-    const maxEstimatedCost = Math.ceil(totalVideos / 50) * 2;
+    const scanPages = Math.ceil(totalVideos / 50);
+    const maxEstimatedCost = scanPages * 2;
 
     if (!AppState.isExtractingChannelVideos && DOM.btnStartChannelVideosExtraction) {
         if (scope === 'date') {
@@ -1311,22 +1508,30 @@ function updateChannelVideosScopeUI() {
     }
 
     if (AppState.allChannelVideos && AppState.allChannelVideos.length > 0) {
-        DOM.channelVideosEstimatedCost.textContent = '0 unidades (em cache)';
-        DOM.channelVideosCostBreakdown.textContent = `Todos os ${AppState.allChannelVideos.length} vídeos deste canal já foram carregados nesta sessão. A filtragem não consumirá nova cota.`;
+        DOM.channelVideosEstimatedCost.textContent = isEn ? '0 units (cached)' : '0 unidades (em cache)';
+        DOM.channelVideosCostBreakdown.textContent = isEn
+            ? `All ${AppState.allChannelVideos.length} videos from this channel are already loaded in this session. Filtering will not consume new quota.`
+            : `Todos os ${AppState.allChannelVideos.length} vídeos deste canal já foram carregados nesta sessão. A filtragem não consumirá nova cota.`;
         return;
     }
 
     if (scope === 'date') {
-        DOM.channelVideosEstimatedCost.textContent = `Até ${maxEstimatedCost} unidades`;
-        DOM.channelVideosCostBreakdown.textContent = `Custo: 2 unidades a cada 50 vídeos verificados. A busca para automaticamente ao ultrapassar a Data Inicial informada.`;
+        DOM.channelVideosEstimatedCost.textContent = totalVideos > 0
+            ? (isEn ? `Up to ${scanPages} (+ details)` : `Até ${scanPages} (+ detalhes)`)
+            : (isEn ? '0 units' : '0 unidades');
+        DOM.channelVideosCostBreakdown.textContent = isEn
+            ? `~1 unit per 50 videos scanned (playlistItems.list) + 1 unit per 50 videos matched in the date range(s) (videos.list). Theoretical max: ${maxEstimatedCost} units. Scanning stops automatically once past the earliest Start Date.`
+            : `~1 unidade a cada 50 vídeos verificados na varredura (playlistItems.list) + 1 unidade a cada 50 vídeos encontrados no(s) intervalo(s) (videos.list). Máximo teórico: ${maxEstimatedCost} unidades. A varredura para automaticamente ao cruzar a menor Data Inicial.`;
     } else {
-        DOM.channelVideosEstimatedCost.textContent = `${maxEstimatedCost} unidades`;
-        DOM.channelVideosCostBreakdown.textContent = `Custo calculado: 2 unidades de cota a cada 50 vídeos (Total de ${totalVideos} vídeos).`;
+        DOM.channelVideosEstimatedCost.textContent = isEn ? `${maxEstimatedCost} units` : `${maxEstimatedCost} unidades`;
+        DOM.channelVideosCostBreakdown.textContent = isEn
+            ? `Calculated cost: 2 quota units per 50 videos (1 scan + 1 details; total of ${totalVideos.toLocaleString()} videos).`
+            : `Custo calculado: 2 unidades de cota a cada 50 vídeos (1 varredura + 1 detalhes; total de ${totalVideos.toLocaleString()} vídeos).`;
     }
 }
 
 /**
- * Inicia o fluxo de extração e listagem de vídeos de um canal (todos ou entre duas datas).
+ * Inicia o fluxo de extração e listagem de vídeos de um canal (todos ou entre um ou mais intervalos de datas).
  */
 async function startChannelVideosExtractionWorkflow() {
     if (AppState.isExtractingChannelVideos) return;
@@ -1335,38 +1540,27 @@ async function startChannelVideosExtractionWorkflow() {
         return;
     }
 
+    hideChannelVideosTruncationWarning();
+
     const scope = DOM.channelVideosScope ? DOM.channelVideosScope.value : 'all';
-    let start = null;
-    let end = null;
+    let ranges = [];
 
     if (scope === 'date') {
-        const startDateStr = DOM.channelVideosDateStart ? DOM.channelVideosDateStart.value : '';
-        const endDateStr = DOM.channelVideosDateEnd ? DOM.channelVideosDateEnd.value : '';
-
-        if (!startDateStr && !endDateStr) {
-            alert('Por favor, informe a Data Inicial e/ou a Data Final para visualizar os vídeos no período.');
+        const parsed = getChannelVideosDateRanges();
+        if (parsed.error) {
+            alert(parsed.error);
             return;
         }
-
-        start = startDateStr ? new Date(startDateStr + 'T00:00:00') : null;
-        end = endDateStr ? new Date(endDateStr + 'T23:59:59.999') : null;
-
-        if (start && end && start > end) {
-            alert('A Data Inicial não pode ser posterior à Data Final.');
-            return;
-        }
+        ranges = parsed.ranges;
     }
 
     // Se todos os vídeos do canal já estiverem carregados em memória, filtra localmente sem gastar cota
     if (AppState.allChannelVideos && AppState.allChannelVideos.length > 0) {
         DOM.channelVideosTbody.innerHTML = '';
         if (scope === 'date') {
-            AppState.channelVideos = AppState.allChannelVideos.filter(video => {
-                const publishDate = new Date(video.published_at);
-                if (start && publishDate < start) return false;
-                if (end && publishDate > end) return false;
-                return true;
-            });
+            AppState.channelVideos = AppState.allChannelVideos.filter(video =>
+                videoMatchesAnyDateRange(new Date(video.published_at), ranges)
+            );
         } else {
             AppState.channelVideos = [...AppState.allChannelVideos];
         }
@@ -1376,7 +1570,7 @@ async function startChannelVideosExtractionWorkflow() {
         DOM.channelVideosProgressFill.style.width = '100%';
         DOM.channelVideosProgressPercentage.textContent = '100%';
         DOM.channelVideosStatusText.textContent = scope === 'date'
-            ? `Filtro concluído! ${AppState.channelVideos.length} vídeo(s) encontrado(s) no período selecionado.`
+            ? `Filtro concluído! ${AppState.channelVideos.length} vídeo(s) encontrado(s) no(s) intervalo(s) selecionado(s).`
             : `Listagem concluída! Total de ${AppState.channelVideos.length} vídeos.`;
         DOM.channelVideosCountTitle.textContent = `Vídeos Listados (${AppState.channelVideos.length})`;
         DOM.channelVideosResultsWrapper.style.display = 'block';
@@ -1387,7 +1581,7 @@ async function startChannelVideosExtractionWorkflow() {
     AppState.isExtractingChannelVideos = true;
     DOM.btnStartChannelVideosExtraction.disabled = true;
     DOM.btnStartChannelVideosExtraction.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extraindo...';
-    
+
     // Configura e mostra barra de progresso
     DOM.channelVideosProgressWrapper.style.display = 'block';
     DOM.channelVideosProgressFill.style.width = '0%';
@@ -1405,74 +1599,145 @@ async function startChannelVideosExtractionWorkflow() {
     let hasMore = true;
     let stoppedEarlyByDate = false;
     let inspectedCount = 0;
+    let matchedCount = 0;
+    let oldestDateSeen = null;
     const allFetchedInThisRun = [];
+    const pendingVideoIds = [];
+    const seenVideoIds = new Set();
+
+    // Só podemos encerrar a varredura antecipadamente quando TODOS os intervalos possuem Data Inicial
+    const earliestStart = (scope === 'date' && ranges.every(r => r.start !== null))
+        ? new Date(Math.min(...ranges.map(r => r.start.getTime())))
+        : null;
+
+    /**
+     * Descarrega o buffer de IDs válidos para /api/videos/details em lotes de 50
+     * (ou o restante quando force=true ao final da paginação).
+     */
+    async function flushPendingVideoDetails(force = false) {
+        while (pendingVideoIds.length >= 50 || (force && pendingVideoIds.length > 0)) {
+            const batchIds = pendingVideoIds.splice(0, 50);
+            const detailsResponse = await fetch(`${BACKEND_URL}/api/videos/details`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_ids: batchIds })
+            });
+
+            if (!detailsResponse.ok) {
+                const errData = await detailsResponse.json();
+                throw new Error(errData.detail || 'Falha ao obter detalhes dos vídeos.');
+            }
+
+            const detailsPayload = await detailsResponse.json();
+            AppState.sessionQuotaSpent += detailsPayload.quota.operation_cost;
+            updateQuotaUI();
+
+            const detailedVideos = detailsPayload.data || [];
+            if (detailedVideos.length > 0) {
+                AppState.channelVideos = [...AppState.channelVideos, ...detailedVideos];
+                renderChannelVideosBatch(detailedVideos);
+            }
+        }
+    }
 
     try {
         while (hasMore) {
-            let url = `${BACKEND_URL}/api/channel/videos?playlist_id=${playlistId}`;
-            if (nextPageToken) {
-                url += `&page_token=${encodeURIComponent(nextPageToken)}`;
-            }
-
-            const response = await fetch(url);
-
-            if (!response.ok) {
-                const errData = await response.json();
-                throw new Error(errData.detail || 'Falha ao obter vídeos do canal.');
-            }
-
-            const payload = await response.json();
-            
-            // Incrementa cota gasta
-            AppState.sessionQuotaSpent += payload.quota.operation_cost;
-            updateQuotaUI();
-
-            const newVideos = payload.data || [];
-            inspectedCount += newVideos.length;
-            allFetchedInThisRun.push(...newVideos);
-
             if (scope === 'date') {
-                const matchingVideos = newVideos.filter(video => {
-                    const publishDate = new Date(video.published_at);
-                    if (start && publishDate < start) return false;
-                    if (end && publishDate > end) return false;
-                    return true;
-                });
-
-                if (matchingVideos.length > 0) {
-                    AppState.channelVideos = [...AppState.channelVideos, ...matchingVideos];
-                    renderChannelVideosBatch(matchingVideos);
+                // Varredura leve (1 unidade/50 itens) — só busca videos.list quando o buffer atingir 50 IDs válidos
+                let url = `${BACKEND_URL}/api/channel/playlist-items?playlist_id=${encodeURIComponent(playlistId)}`;
+                if (nextPageToken) {
+                    url += `&page_token=${encodeURIComponent(nextPageToken)}`;
                 }
 
-                // Como a playlist de uploads do YouTube vem ordenada dos mais recentes para os mais antigos,
-                // se houver Data Inicial (start) e todos os vídeos desta página já forem anteriores a start, podemos encerrar a paginação!
-                if (start && newVideos.length > 0 && newVideos.every(v => new Date(v.published_at) < start)) {
+                const response = await fetch(url);
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.detail || 'Falha ao listar itens da playlist do canal.');
+                }
+
+                const payload = await response.json();
+                AppState.sessionQuotaSpent += payload.quota.operation_cost;
+                updateQuotaUI();
+
+                const pageItems = payload.data || [];
+                inspectedCount += pageItems.length;
+
+                for (const item of pageItems) {
+                    const publishDate = new Date(item.published_at);
+                    if (!isNaN(publishDate.getTime())) {
+                        if (!oldestDateSeen || publishDate < oldestDateSeen) {
+                            oldestDateSeen = publishDate;
+                        }
+                        if (videoMatchesAnyDateRange(publishDate, ranges) && !seenVideoIds.has(item.video_id)) {
+                            seenVideoIds.add(item.video_id);
+                            pendingVideoIds.push(item.video_id);
+                            matchedCount++;
+                        }
+                    }
+                }
+
+                await flushPendingVideoDetails(false);
+
+                // Como a playlist de uploads vem dos mais recentes para os mais antigos,
+                // se houver menor Data Inicial (earliestStart) e toda a página já for anterior a ela, encerra a paginação.
+                if (earliestStart && pageItems.length > 0 && pageItems.every(item => {
+                    const d = new Date(item.published_at);
+                    return !isNaN(d.getTime()) && d < earliestStart;
+                })) {
                     stoppedEarlyByDate = true;
                     hasMore = false;
                 }
+
+                nextPageToken = payload.pagination.next_page_token;
+
+                const progressPercent = stoppedEarlyByDate
+                    ? 100
+                    : (totalVideos > 0 ? Math.min(Math.round((inspectedCount / totalVideos) * 100), 100) : 100);
+
+                DOM.channelVideosProgressFill.style.width = `${progressPercent}%`;
+                DOM.channelVideosProgressPercentage.textContent = `${progressPercent}%`;
+                DOM.channelVideosStatusText.textContent = `Verificados ${inspectedCount.toLocaleString()} vídeos (${matchedCount} no(s) intervalo(s) selecionado(s))...`;
+
+                if (!nextPageToken || pageItems.length === 0) {
+                    hasMore = false;
+                }
             } else {
+                let url = `${BACKEND_URL}/api/channel/videos?playlist_id=${encodeURIComponent(playlistId)}`;
+                if (nextPageToken) {
+                    url += `&page_token=${encodeURIComponent(nextPageToken)}`;
+                }
+
+                const response = await fetch(url);
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.detail || 'Falha ao obter vídeos do canal.');
+                }
+
+                const payload = await response.json();
+
+                // Incrementa cota gasta
+                AppState.sessionQuotaSpent += payload.quota.operation_cost;
+                updateQuotaUI();
+
+                const newVideos = payload.data || [];
+                inspectedCount += newVideos.length;
+                allFetchedInThisRun.push(...newVideos);
+
                 AppState.channelVideos = [...AppState.channelVideos, ...newVideos];
                 renderChannelVideosBatch(newVideos);
-            }
 
-            nextPageToken = payload.pagination.next_page_token;
+                nextPageToken = payload.pagination.next_page_token;
 
-            // Calcula progresso
-            const progressPercent = stoppedEarlyByDate
-                ? 100
-                : (totalVideos > 0 ? Math.min(Math.round((inspectedCount / totalVideos) * 100), 100) : 100);
-            
-            DOM.channelVideosProgressFill.style.width = `${progressPercent}%`;
-            DOM.channelVideosProgressPercentage.textContent = `${progressPercent}%`;
-
-            if (scope === 'date') {
-                DOM.channelVideosStatusText.textContent = `Verificados ${inspectedCount} vídeos (${AppState.channelVideos.length} no período selecionado)...`;
-            } else {
+                const progressPercent = totalVideos > 0 ? Math.min(Math.round((inspectedCount / totalVideos) * 100), 100) : 100;
+                DOM.channelVideosProgressFill.style.width = `${progressPercent}%`;
+                DOM.channelVideosProgressPercentage.textContent = `${progressPercent}%`;
                 DOM.channelVideosStatusText.textContent = `Coletados ${AppState.channelVideos.length} de ${totalVideos} vídeos...`;
-            }
 
-            if (!nextPageToken || newVideos.length === 0) {
-                hasMore = false;
+                if (!nextPageToken || newVideos.length === 0) {
+                    hasMore = false;
+                }
             }
 
             // Pequeno delay
@@ -1481,14 +1746,35 @@ async function startChannelVideosExtractionWorkflow() {
             }
         }
 
-        // Se percorreu até o final da playlist sem interrupção antecipada, salva todos os vídeos em cache
-        if (!stoppedEarlyByDate && allFetchedInThisRun.length > 0) {
+        // Descarrega IDs restantes no buffer (< 50)
+        if (scope === 'date') {
+            await flushPendingVideoDetails(true);
+        }
+
+        // Se percorreu até o final da playlist sem filtro de data, salva todos os vídeos em cache
+        if (scope === 'all' && allFetchedInThisRun.length > 0) {
             AppState.allChannelVideos = allFetchedInThisRun;
         }
 
-        // Concluído com sucesso
+        DOM.channelVideosProgressFill.style.width = '100%';
+        DOM.channelVideosProgressPercentage.textContent = '100%';
+
+        // Verifica se a paginação por data terminou antes de cruzar a menor Data Inicial
+        const endedBeforeEarliestStart = Boolean(
+            scope === 'date' &&
+            earliestStart &&
+            !stoppedEarlyByDate &&
+            (!oldestDateSeen || oldestDateSeen >= earliestStart)
+        );
+
         if (scope === 'date') {
-            DOM.channelVideosStatusText.textContent = `Coleta concluída! ${AppState.channelVideos.length} vídeo(s) encontrado(s) entre as datas informadas.`;
+            if (endedBeforeEarliestStart) {
+                showChannelVideosTruncationWarning(inspectedCount, oldestDateSeen, earliestStart);
+                const oldestLabel = oldestDateSeen ? oldestDateSeen.toLocaleDateString('pt-BR') : 'N/A';
+                DOM.channelVideosStatusText.textContent = `Coleta finalizada com aviso: ${AppState.channelVideos.length} vídeo(s) encontrado(s) em ${inspectedCount.toLocaleString()} percorrido(s) (mais antigo alcançado: ${oldestLabel}).`;
+            } else {
+                DOM.channelVideosStatusText.textContent = `Coleta concluída! ${AppState.channelVideos.length} vídeo(s) encontrado(s) em ${inspectedCount.toLocaleString()} vídeo(s) verificado(s).`;
+            }
         } else {
             DOM.channelVideosStatusText.textContent = `Coleta concluída! Total de ${AppState.channelVideos.length} vídeos.`;
         }

@@ -359,15 +359,15 @@
                                 </div>
                             </div>
 
-                            <!-- Filtros de data para Listagem de Vídeos -->
-                            <div class="search-grid" id="channel-videos-dates-wrapper" style="display: none; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
-                                <div class="input-field">
-                                    <label for="channel-videos-date-start" data-i18n="label_date_start">Data Inicial</label>
-                                    <input type="date" id="channel-videos-date-start">
+                            <!-- Filtros de data para Listagem de Vídeos (suporta múltiplos intervalos) -->
+                            <div id="channel-videos-dates-wrapper" class="date-ranges-container" style="display: none; margin-bottom: 16px;">
+                                <div id="channel-videos-date-ranges-list" class="date-ranges-list">
+                                    <!-- Linhas de intervalos geradas/gerenciadas dinamicamente (inicia com 1 intervalo) -->
                                 </div>
-                                <div class="input-field">
-                                    <label for="channel-videos-date-end" data-i18n="label_date_end">Data Final</label>
-                                    <input type="date" id="channel-videos-date-end">
+                                <div class="date-range-actions">
+                                    <button type="button" class="btn btn-outline btn-xs" id="btn-add-channel-videos-date-range" data-i18n="btn_add_date_range">
+                                        <i class="fa-solid fa-plus"></i> Adicionar intervalo
+                                    </button>
                                 </div>
                             </div>
 
@@ -377,7 +377,7 @@
                                     <strong id="channel-videos-estimated-cost">0 unidades</strong>
                                 </div>
                                 <p class="section-desc" id="channel-videos-cost-breakdown" data-i18n="channel_videos_cost_desc" style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">
-                                    Custo calculado: 2 unidades de cota a cada 50 vídeos.
+                                    ~1 unidade a cada 50 vídeos verificados na varredura (playlistItems.list) + 1 unidade a cada 50 vídeos encontrados no(s) intervalo(s) (videos.list).
                                 </p>
                             </div>
                             
@@ -400,6 +400,11 @@
                             <div id="channel-videos-results-wrapper" style="display: none; margin-top: 24px; border-top: var(--border-width) solid var(--border-color); padding-top: 20px;">
                                 <div class="results-header">
                                     <h3 id="channel-videos-count-title">Vídeos Listados (0)</h3>
+                                </div>
+
+                                <div id="channel-videos-truncation-warning" class="truncation-warning-banner" style="display: none;" role="alert">
+                                    <i class="fa-solid fa-triangle-exclamation"></i>
+                                    <div id="channel-videos-truncation-warning-text"></div>
                                 </div>
                                 
                                 <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">

@@ -10,6 +10,7 @@ from app.schemas.responses import (
     CommentModel,
     VideoSearchModel,
     VideoDetailModel,
+    PlaylistItemModel,
     ChannelDetailModel
 )
 
@@ -364,6 +365,58 @@ class YouTubeAPIService:
         except Exception as e:
             raise RuntimeError(f"Erro inesperado ao buscar detalhes do canal: {str(e)}") from e
 
+    def get_channel_playlist_items(
+        self,
+        playlist_id: str,
+        page_token: Optional[str] = None
+    ) -> Tuple[List[PlaylistItemModel], PaginationMetadata, QuotaMetadata]:
+        """
+        Lista apenas os IDs e datas de publicação dos vídeos de uma playlist de uploads (50 por vez).
+        Custo de cota: 1 unidade por página (apenas playlistItems.list, sem chamar videos.list).
+        """
+        operation_cost = 1
+
+        try:
+            playlist_req = self.youtube.playlistItems().list(
+                part="snippet,contentDetails",
+                playlistId=playlist_id,
+                maxResults=50,
+                pageToken=page_token
+            )
+            playlist_res = playlist_req.execute()
+
+            cleaned_items: List[PlaylistItemModel] = []
+            for item in playlist_res.get("items", []):
+                snippet = item.get("snippet", {})
+                content_details = item.get("contentDetails", {})
+                v_id = content_details.get("videoId") or snippet.get("resourceId", {}).get("videoId")
+                published_at = snippet.get("publishedAt") or content_details.get("videoPublishedAt", "")
+                if v_id:
+                    cleaned_items.append(
+                        PlaylistItemModel(
+                            video_id=v_id,
+                            published_at=published_at
+                        )
+                    )
+
+            pagination = PaginationMetadata(
+                next_page_token=playlist_res.get("nextPageToken"),
+                prev_page_token=playlist_res.get("prevPageToken"),
+                total_results=playlist_res.get("pageInfo", {}).get("totalResults")
+            )
+
+            quota = QuotaMetadata(
+                operation_cost=operation_cost,
+                cumulative_session_cost=operation_cost
+            )
+
+            return cleaned_items, pagination, quota
+
+        except HttpError as e:
+            raise RuntimeError(f"Erro ao acessar a API do YouTube (playlistItems): {e.reason}") from e
+        except Exception as e:
+            raise RuntimeError(f"Erro inesperado ao listar itens da playlist: {str(e)}") from e
+
     def get_channel_videos(
         self,
         playlist_id: str,
@@ -373,11 +426,9 @@ class YouTubeAPIService:
         Lista e detalha vídeos de uma playlist de uploads de canal de forma paginada (50 por vez).
         Custo de cota:
         - 1 unidade para playlistItems.list
-        - 1 unidade para videos.list (detalhes das visualizações)
-        Custo total: 2 unidades de cota por página.
+        - 1 unidade para videos.list (detalhes das visualizações), se houver vídeos na página
+        Custo total: 2 unidades de cota por página (1 se vazia).
         """
-        operation_cost = 2
-        
         try:
             # 1. Obter itens da playlist (playlistItems.list)
             playlist_req = self.youtube.playlistItems().list(
@@ -407,6 +458,7 @@ class YouTubeAPIService:
                         "channel_title": snippet.get("channelTitle", "")
                     }
 
+            operation_cost = 1 + (1 if video_ids else 0)
             cleaned_details = []
             
             # 2. Se houver vídeos, buscar as estatísticas (videos.list)

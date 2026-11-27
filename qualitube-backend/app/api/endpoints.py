@@ -8,6 +8,7 @@ from app.schemas.responses import (
     CommentModel,
     VideoSearchModel,
     VideoDetailModel,
+    PlaylistItemModel,
     ChannelDetailModel,
     PaginationMetadata,
     QuotaMetadata
@@ -125,6 +126,27 @@ def get_channel_endpoint(
         return EnvelopeResponse(data=channel_details, pagination=pagination, quota=quota)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erro interno do servidor: {str(e)}")
+
+@router.get("/channel/playlist-items", response_model=EnvelopeResponse[List[PlaylistItemModel]])
+def get_channel_playlist_items_endpoint(
+    playlist_id: str = Query(..., description="ID da playlist de uploads do canal (UU...)"),
+    page_token: Optional[str] = Query(None)
+):
+    """
+    Lista apenas IDs e datas de publicação dos vídeos de um canal de forma paginada.
+    Custo de cota: 1 unidade de cota por página (sem detalhamento via videos.list).
+    """
+    service = get_youtube_service()
+    try:
+        items, pagination, quota = service.get_channel_playlist_items(
+            playlist_id=playlist_id,
+            page_token=page_token
+        )
+        return EnvelopeResponse(data=items, pagination=pagination, quota=quota)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:

@@ -1408,6 +1408,63 @@ label, .sidebar-section h3, .table th {
     gap: 12px;
 }
 
+/* Múltiplos intervalos de datas e aviso de truncamento (Listagem de Vídeos do Canal) */
+.date-ranges-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.date-ranges-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.date-range-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.btn-remove-date-range {
+    height: 38px;
+    padding: 0 12px;
+    flex-shrink: 0;
+}
+
+.btn-remove-date-range:hover {
+    border-color: var(--text-error);
+    color: var(--text-error);
+    background-color: var(--bg-error);
+}
+
+.date-range-actions {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.truncation-warning-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background-color: var(--bg-warning);
+    border: var(--border-width) solid var(--text-warning);
+    color: var(--text-warning);
+    padding: 12px 14px;
+    border-radius: var(--radius-component);
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+}
+
+.truncation-warning-banner i {
+    font-size: 16px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
 
 
 
