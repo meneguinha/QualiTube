@@ -1496,6 +1496,25 @@ label, .sidebar-section h3, .table th {
     text-align: center;
 }
 
+.audit-summary-banner {
+    background-color: var(--bg-primary);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: var(--radius-component);
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+    line-height: 1.5;
+}
+
+.audit-summary-banner strong {
+    color: var(--text-primary);
+}
+
+.audit-summary-list {
+    margin: 4px 0 0 18px;
+}
+
 
 
 
