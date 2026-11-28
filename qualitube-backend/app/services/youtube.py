@@ -424,9 +424,9 @@ class YouTubeAPIService:
         published_before: str,
         page_token: Optional[str] = None,
         max_results: int = 50
-    ) -> Tuple[List[str], PaginationMetadata, QuotaMetadata]:
+    ) -> Tuple[List[PlaylistItemModel], PaginationMetadata, QuotaMetadata]:
         """
-        Busca apenas os IDs de vídeos de um canal em uma janela temporal via search.list.
+        Busca IDs e datas de publicação dos vídeos de um canal em uma janela temporal via search.list.
         Ideal para canais grandes (>20.000 vídeos) onde a playlist uploads é truncada.
         Custo de cota: 100 unidades por página (sem chamar videos.list).
         """
@@ -434,7 +434,7 @@ class YouTubeAPIService:
 
         try:
             params = {
-                "part": "id",
+                "part": "id,snippet",
                 "channelId": channel_id,
                 "type": "video",
                 "order": "date",
@@ -448,11 +448,17 @@ class YouTubeAPIService:
             request = self.youtube.search().list(**params)
             response = request.execute()
 
-            video_ids: List[str] = []
+            items: List[PlaylistItemModel] = []
             for item in response.get("items", []):
                 v_id = item.get("id", {}).get("videoId")
+                published_at = item.get("snippet", {}).get("publishedAt", "")
                 if v_id:
-                    video_ids.append(v_id)
+                    items.append(
+                        PlaylistItemModel(
+                            video_id=v_id,
+                            published_at=published_at
+                        )
+                    )
 
             pagination = PaginationMetadata(
                 next_page_token=response.get("nextPageToken"),
@@ -465,7 +471,7 @@ class YouTubeAPIService:
                 cumulative_session_cost=operation_cost
             )
 
-            return video_ids, pagination, quota
+            return items, pagination, quota
 
         except HttpError as e:
             raise RuntimeError(f"Erro ao acessar a API do YouTube (search/channel-ids): {e.reason}") from e

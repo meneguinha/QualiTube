@@ -1518,47 +1518,12 @@ function updateChannelCreatedTag() {
 }
 
 /**
- * Expande intervalos de datas (YYYY-MM-DD) em dias únicos ordenados no fuso horário local.
+ * Conta os intervalos de datas válidos atualmente preenchidos (sem exibir alertas).
  */
-function expandDateRangesToLocalDays(ranges) {
-    const dayMap = new Map();
-
-    for (const r of ranges) {
-        if (!r.startStr || !r.endStr) continue;
-        const [sy, sm, sd] = r.startStr.split('-').map(Number);
-        const [ey, em, ed] = r.endStr.split('-').map(Number);
-        if (!sy || !sm || !sd || !ey || !em || !ed) continue;
-
-        const cursor = new Date(sy, sm - 1, sd);
-        const endDay = new Date(ey, em - 1, ed);
-
-        while (cursor <= endDay) {
-            const y = cursor.getFullYear();
-            const m = cursor.getMonth();
-            const d = cursor.getDate();
-            const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            if (!dayMap.has(key)) {
-                dayMap.set(key, {
-                    key,
-                    startMs: new Date(y, m, d, 0, 0, 0, 0).getTime(),
-                    endMs: new Date(y, m, d, 23, 59, 59, 999).getTime(),
-                    date: new Date(y, m, d)
-                });
-            }
-            cursor.setDate(cursor.getDate() + 1);
-        }
-    }
-
-    return Array.from(dayMap.values()).sort((a, b) => a.startMs - b.startMs);
-}
-
-/**
- * Conta os dias únicos atualmente preenchidos nos intervalos (sem exibir alertas).
- */
-function countSelectedUniqueDays() {
-    if (!DOM.channelVideosDateRangesList) return { dayCount: 0, hasIncomplete: false };
+function countSelectedDateRanges() {
+    if (!DOM.channelVideosDateRangesList) return { rangeCount: 0, hasIncomplete: false };
     const rows = Array.from(DOM.channelVideosDateRangesList.querySelectorAll('.date-range-row'));
-    const validRanges = [];
+    let rangeCount = 0;
     let hasIncomplete = false;
 
     for (const row of rows) {
@@ -1572,16 +1537,13 @@ function countSelectedUniqueDays() {
         const start = new Date(startStr + 'T00:00:00');
         const end = new Date(endStr + 'T23:59:59.999');
         if (start <= end) {
-            validRanges.push({ startStr, endStr });
+            rangeCount++;
         } else {
             hasIncomplete = true;
         }
     }
 
-    return {
-        dayCount: expandDateRangesToLocalDays(validRanges).length,
-        hasIncomplete
-    };
+    return { rangeCount, hasIncomplete };
 }
 
 /**
@@ -1606,7 +1568,7 @@ function showChannelVideosTruncationWarning(inspectedCount, oldestDateSeen, earl
             On very large channels, the <code>uploads</code> playlist may be truncated by the API (~20,000 videos limit), or the channel may have no older videos.
             <div class="truncation-warning-actions">
                 <button type="button" class="btn btn-xs btn-switch-historical">
-                    <i class="fa-solid fa-clock-rotate-left"></i> Switch to Historical Search by Day
+                    <i class="fa-solid fa-clock-rotate-left"></i> Switch to Historical Search by Range
                 </button>
             </div>
         `;
@@ -1618,7 +1580,7 @@ function showChannelVideosTruncationWarning(inspectedCount, oldestDateSeen, earl
             Em canais muito grandes, a playlist <code>uploads</code> pode sofrer truncamento pela API (teto histórico de ~20.000 vídeos), ou o canal não possui vídeos mais antigos.
             <div class="truncation-warning-actions">
                 <button type="button" class="btn btn-xs btn-switch-historical">
-                    <i class="fa-solid fa-clock-rotate-left"></i> Usar Busca Histórica por Dia
+                    <i class="fa-solid fa-clock-rotate-left"></i> Usar Busca Histórica por Intervalo
                 </button>
             </div>
         `;
@@ -1664,22 +1626,21 @@ function updateChannelVideosScopeUI() {
     }
 
     if (scope === 'date' && method === 'historical_search') {
-        const { dayCount, hasIncomplete } = countSelectedUniqueDays();
-        if (dayCount > 0) {
-            const minCost = (dayCount * 100).toLocaleString(isEn ? 'en-US' : 'pt-BR');
+        const { rangeCount, hasIncomplete } = countSelectedDateRanges();
+        if (rangeCount > 0) {
             DOM.channelVideosEstimatedCost.textContent = isEn
-                ? `Min. ${minCost} units (${dayCount} day${dayCount > 1 ? 's' : ''})`
-                : `Mín. ${minCost} unid. (${dayCount} dia${dayCount > 1 ? 's' : ''})`;
+                ? `~100 units / 50 videos (${rangeCount} range${rangeCount > 1 ? 's' : ''})`
+                : `~100 unid. / 50 vídeos (${rangeCount} intervalo${rangeCount > 1 ? 's' : ''})`;
         } else {
-            DOM.channelVideosEstimatedCost.textContent = isEn ? '100+ units/day' : '100+ unid./dia';
+            DOM.channelVideosEstimatedCost.textContent = isEn ? '~100 units / 50 videos' : '~100 unid. / 50 vídeos';
         }
 
         const incompleteNote = hasIncomplete
             ? (isEn ? ' Fill both Start and End Date in each range.' : ' Informe Data Inicial e Data Final em cada intervalo.')
             : '';
         DOM.channelVideosCostBreakdown.textContent = isEn
-            ? `Historical Search (${dayCount} day(s) selected): 100 units per page of up to 50 videos/day via search.list + 1 unit per 50 videos via videos.list. Days with ≥450 results are automatically split.${incompleteNote}`
-            : `Busca Histórica (${dayCount} dia(s) selecionado(s)): 100 unidades por página de até 50 vídeos/dia via search.list + 1 unidade a cada 50 vídeos via videos.list. Dias com ≥450 resultados são subdivididos automaticamente.${incompleteNote}`;
+            ? `~1 Search Query (100 units) per 50 videos found in the date range(s) + 1 unit per 50 videos (videos.list). Ranges with over 400 videos automatically advance the time cursor (publishedBefore).${incompleteNote}`
+            : `~1 Search Query (100 unid.) a cada 50 vídeos encontrados no(s) intervalo(s) + 1 unid. a cada 50 vídeos (videos.list). Intervalos com mais de 400 vídeos avançam automaticamente o cursor temporal (publishedBefore).${incompleteNote}`;
         return;
     }
 
@@ -1738,8 +1699,8 @@ async function startChannelVideosExtractionWorkflow() {
             const missingBounds = ranges.some(r => !r.startStr || !r.endStr);
             if (missingBounds) {
                 alert(AppState.language === 'en'
-                    ? 'In Historical Search by Day mode, please provide both Start Date and End Date in every range.'
-                    : 'No modo Busca Histórica por Dia, informe tanto a Data Inicial quanto a Data Final em cada intervalo.');
+                    ? 'In Historical Search by Range mode, please provide both Start Date and End Date in every range.'
+                    : 'No modo Busca Histórica por Intervalo, informe tanto a Data Inicial quanto a Data Final em cada intervalo.');
                 return;
             }
         }
@@ -1838,87 +1799,110 @@ async function startChannelVideosExtractionWorkflow() {
         }
     }
 
-    /**
-     * Pagina search.list para uma janela temporal e subdivide automaticamente
-     * em blocos menores caso atinja >= 450 resultados (segurança contra teto de 500).
-     */
-    async function fetchHistoricalSearchWindow(startMs, endMs, dayIndex, totalDays, dayLabel, depth = 0) {
-        let pageToken = null;
-        const windowIds = [];
-
-        while (true) {
-            let url = `${BACKEND_URL}/api/channel/search-ids?channel_id=${encodeURIComponent(AppState.currentChannelId)}`
-                + `&published_after=${encodeURIComponent(new Date(startMs).toISOString())}`
-                + `&published_before=${encodeURIComponent(new Date(endMs).toISOString())}`;
-            if (pageToken) {
-                url += `&page_token=${encodeURIComponent(pageToken)}`;
-            }
-
-            const response = await fetch(url);
-            if (!response.ok) {
-                const errData = await response.json();
-                throw new Error(errData.detail || 'Falha na busca histórica de vídeos do canal.');
-            }
-
-            const payload = await response.json();
-            runQuotaSpent += payload.quota.operation_cost;
-            AppState.sessionQuotaSpent += payload.quota.operation_cost;
-            updateQuotaUI();
-
-            const pageIds = payload.data || [];
-            windowIds.push(...pageIds);
-
-            DOM.channelVideosStatusText.textContent = `Dia ${dayIndex + 1}/${totalDays} (${dayLabel}) · ${matchedCount.toLocaleString()} vídeo(s) encontrado(s) · ${runQuotaSpent.toLocaleString()} unidades usadas`;
-
-            pageToken = payload.pagination.next_page_token;
-            if (!pageToken || pageIds.length === 0) {
-                break;
-            }
-            await new Promise(resolve => setTimeout(resolve, 100));
-        }
-
-        if (windowIds.length >= 450 && (endMs - startMs) > 60000 && depth < 4) {
-            const midMs = Math.floor((startMs + endMs) / 2);
-            const leftIds = await fetchHistoricalSearchWindow(startMs, midMs, dayIndex, totalDays, dayLabel, depth + 1);
-            const rightIds = await fetchHistoricalSearchWindow(midMs + 1, endMs, dayIndex, totalDays, dayLabel, depth + 1);
-            return [...leftIds, ...rightIds];
-        }
-
-        return windowIds;
-    }
-
     try {
         if (scope === 'date' && method === 'historical_search') {
-            const days = expandDateRangesToLocalDays(ranges);
-            const locale = AppState.language === 'en' ? 'en-US' : 'pt-BR';
+            let searchQueriesUsed = 0;
+            let cursorLoopWarning = false;
 
-            for (let dIdx = 0; dIdx < days.length; dIdx++) {
-                const day = days[dIdx];
-                const dayLabel = day.date.toLocaleDateString(locale);
-                const startPct = Math.round((dIdx / days.length) * 100);
-                DOM.channelVideosProgressFill.style.width = `${startPct}%`;
-                DOM.channelVideosProgressPercentage.textContent = `${startPct}%`;
-                DOM.channelVideosStatusText.textContent = `Dia ${dIdx + 1}/${days.length} (${dayLabel}) · ${matchedCount.toLocaleString()} vídeo(s) encontrado(s) · ${runQuotaSpent.toLocaleString()} unidades usadas`;
+            for (let rIdx = 0; rIdx < ranges.length; rIdx++) {
+                const r = ranges[rIdx];
+                const startMs = r.start.getTime();
+                const startISO = new Date(startMs).toISOString();
+                let currentEndMs = r.end.getTime();
 
-                const dayVideoIds = await fetchHistoricalSearchWindow(day.startMs, day.endMs, dIdx, days.length, dayLabel, 0);
-                for (const vid of dayVideoIds) {
-                    if (!seenVideoIds.has(vid)) {
-                        seenVideoIds.add(vid);
-                        pendingVideoIds.push(vid);
-                        matchedCount++;
+                const basePct = Math.round((rIdx / ranges.length) * 100);
+                DOM.channelVideosProgressFill.style.width = `${basePct}%`;
+                DOM.channelVideosProgressPercentage.textContent = `${basePct}%`;
+                DOM.channelVideosStatusText.textContent = `Intervalo ${rIdx + 1}/${ranges.length} · ${matchedCount.toLocaleString()} vídeo(s) encontrado(s) · ${searchQueriesUsed.toLocaleString()} Search Queries usadas`;
+
+                while (currentEndMs >= startMs) {
+                    let pageToken = null;
+                    let windowCount = 0;
+                    let windowOldestMs = null;
+                    let hitCursorCap = false;
+                    const currentEndISO = new Date(currentEndMs).toISOString();
+
+                    while (true) {
+                        let url = `${BACKEND_URL}/api/channel/search-ids?channel_id=${encodeURIComponent(AppState.currentChannelId)}`
+                            + `&published_after=${encodeURIComponent(startISO)}`
+                            + `&published_before=${encodeURIComponent(currentEndISO)}`;
+                        if (pageToken) {
+                            url += `&page_token=${encodeURIComponent(pageToken)}`;
+                        }
+
+                        const response = await fetch(url);
+                        if (!response.ok) {
+                            const errData = await response.json();
+                            throw new Error(errData.detail || 'Falha na busca histórica de vídeos do canal.');
+                        }
+
+                        const payload = await response.json();
+                        searchQueriesUsed++;
+                        runQuotaSpent += payload.quota.operation_cost;
+                        AppState.sessionQuotaSpent += payload.quota.operation_cost;
+                        updateQuotaUI();
+
+                        const pageItems = payload.data || [];
+                        windowCount += pageItems.length;
+
+                        for (const rawItem of pageItems) {
+                            const vid = typeof rawItem === 'string' ? rawItem : rawItem.video_id;
+                            const pubStr = typeof rawItem === 'string' ? '' : (rawItem.published_at || '');
+                            const pubMs = pubStr ? Date.parse(pubStr) : NaN;
+
+                            if (!isNaN(pubMs) && (windowOldestMs === null || pubMs < windowOldestMs)) {
+                                windowOldestMs = pubMs;
+                            }
+
+                            if (vid && !seenVideoIds.has(vid)) {
+                                seenVideoIds.add(vid);
+                                pendingVideoIds.push(vid);
+                                matchedCount++;
+                            }
+                        }
+
+                        await flushPendingVideoDetails(false);
+
+                        DOM.channelVideosStatusText.textContent = `Intervalo ${rIdx + 1}/${ranges.length} · ${matchedCount.toLocaleString()} vídeo(s) encontrado(s) · ${searchQueriesUsed.toLocaleString()} Search Queries usadas`;
+
+                        pageToken = payload.pagination.next_page_token;
+                        if (!pageToken || pageItems.length === 0) {
+                            break;
+                        }
+                        if (windowCount >= 400) {
+                            hitCursorCap = true;
+                            break;
+                        }
+
+                        await new Promise(resolve => setTimeout(resolve, 100));
                     }
-                }
 
-                await flushPendingVideoDetails(false);
+                    if (!hitCursorCap) {
+                        break;
+                    }
 
-                const donePct = Math.round(((dIdx + 1) / days.length) * 100);
-                DOM.channelVideosProgressFill.style.width = `${donePct}%`;
-                DOM.channelVideosProgressPercentage.textContent = `${donePct}%`;
-                DOM.channelVideosStatusText.textContent = `Dia ${dIdx + 1}/${days.length} (${dayLabel}) · ${matchedCount.toLocaleString()} vídeo(s) encontrado(s) · ${runQuotaSpent.toLocaleString()} unidades usadas`;
+                    // Trava anti-loop: só avança o cursor se oldestPublishedAt for estritamente anterior a currentEndMs
+                    if (windowOldestMs === null || windowOldestMs >= currentEndMs) {
+                        cursorLoopWarning = true;
+                        break;
+                    }
+                    if (windowOldestMs <= startMs) {
+                        break;
+                    }
 
-                if (dIdx < days.length - 1) {
+                    const nextEndMs = windowOldestMs + 1000;
+                    if (nextEndMs >= currentEndMs) {
+                        cursorLoopWarning = true;
+                        break;
+                    }
+
+                    currentEndMs = nextEndMs;
                     await new Promise(resolve => setTimeout(resolve, 100));
                 }
+
+                const donePct = Math.round(((rIdx + 1) / ranges.length) * 100);
+                DOM.channelVideosProgressFill.style.width = `${donePct}%`;
+                DOM.channelVideosProgressPercentage.textContent = `${donePct}%`;
             }
 
             await flushPendingVideoDetails(true);
@@ -1927,7 +1911,20 @@ async function startChannelVideosExtractionWorkflow() {
 
             DOM.channelVideosProgressFill.style.width = '100%';
             DOM.channelVideosProgressPercentage.textContent = '100%';
-            DOM.channelVideosStatusText.textContent = `Coleta histórica concluída! ${AppState.channelVideos.length.toLocaleString()} vídeo(s) em ${days.length} dia(s) · ${runQuotaSpent.toLocaleString()} unidades de cota consumidas.`;
+
+            if (cursorLoopWarning) {
+                if (DOM.channelVideosTruncationWarning && DOM.channelVideosTruncationWarningText) {
+                    const isEn = AppState.language === 'en';
+                    DOM.channelVideosTruncationWarningText.innerHTML = isEn
+                        ? '<strong>Cursor stopped (anti-loop guard):</strong> Over 400 videos were returned without advancing the oldest timestamp. Partial results for that interval were kept.'
+                        : '<strong>Cursor encerrado (trava anti-loop):</strong> Mais de 400 vídeos foram retornados sem avanço do timestamp mais antigo. Os resultados parciais desse intervalo foram mantidos.';
+                    DOM.channelVideosTruncationWarning.style.display = 'flex';
+                }
+                DOM.channelVideosStatusText.textContent = `Coleta histórica finalizada com aviso: ${AppState.channelVideos.length.toLocaleString()} vídeo(s) · ${searchQueriesUsed.toLocaleString()} Search Queries (${runQuotaSpent.toLocaleString()} unidades).`;
+            } else {
+                DOM.channelVideosStatusText.textContent = `Coleta histórica concluída! ${AppState.channelVideos.length.toLocaleString()} vídeo(s) em ${ranges.length} intervalo(s) · ${searchQueriesUsed.toLocaleString()} Search Queries (${runQuotaSpent.toLocaleString()} unidades de cota).`;
+            }
+
             DOM.channelVideosCountTitle.textContent = `Vídeos Listados (${AppState.channelVideos.length})`;
             DOM.channelVideosResultsWrapper.style.display = 'block';
 
